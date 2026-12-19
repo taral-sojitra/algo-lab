@@ -60,6 +60,9 @@ class KiteSource:
         except (kx.NetworkException, kx.DataException,
                 requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             raise TransientSourceError(f"Temporary Kite error: {type(exc).__name__}") from exc
+        except kx.KiteException as exc:
+            raise LabError(f"Kite refused the request ({type(exc).__name__}: {exc}). Check that your Kite "
+                           "Connect plan includes historical data and that the symbol is right.") from exc
 
 
 def make_kite_client(env: Mapping[str, str], session_path: Path, now: datetime) -> KiteConnect:

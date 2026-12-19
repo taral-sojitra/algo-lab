@@ -51,3 +51,10 @@ def test_make_client_needs_key_and_session(tmp_path):
         make_kite_client({}, tmp_path / "s.json", now)
     with pytest.raises(LabError, match="lab login"):
         make_kite_client({"KITE_API_KEY": "k"}, tmp_path / "s.json", now)
+
+
+def test_other_kite_refusals_become_plain_errors():
+    exc = kx.PermissionException("Insufficient permission for that call.")
+    with pytest.raises(LabError, match="PermissionException") as info:
+        KiteSource(FakeClient(exc=exc)).fetch("NSE:NIFTY 50", date(2024, 1, 1), date(2024, 1, 5))
+    assert not isinstance(info.value, (SessionExpiredError, TransientSourceError))
