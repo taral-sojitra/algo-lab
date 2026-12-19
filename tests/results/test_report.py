@@ -46,3 +46,13 @@ def test_tax_method_and_omissions_are_stated(stored):
     html = build_report(load_run(stored))
     assert "paid each April for the year before" in html and "Not modelled: surcharge" in html
     assert "31.2%" in html                                   # cash interest taxed at the configured slab rate
+
+
+def test_data_problems_get_a_banner(stored):
+    meta = json.loads((stored / "result.json").read_text())
+    assert "Data checks found" not in build_report(load_run(stored))
+    meta["data_issues"] = {"jump": 2}
+    meta["data_issue_examples"] = ["2019-06-03 jump opened +20.0% from the previous close"]
+    (stored / "result.json").write_text(json.dumps(meta))
+    html = build_report(load_run(stored))
+    assert "Data checks found 2 problems" in html and "2019-06-03" in html

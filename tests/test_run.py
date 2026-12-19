@@ -66,3 +66,14 @@ def test_falling_market_runs_with_zero_trades(tmp_path):
                           for i, d in enumerate(pd.bdate_range("2020-01-01", periods=260))]))
     o = run_backtest(spec(), CFG, s)
     assert o.strategy_metrics.trades == 0 and o.strategy_metrics.win_rate is None
+
+
+def test_data_problems_in_the_window_are_reported(tmp_path, store):
+    clean = run_backtest(spec(), CFG, store)
+    assert clean.data_issues == {}
+    df = store.read(N50)
+    after = df["date"] >= "2019-06-03"
+    df.loc[after, ["open", "high", "low", "close"]] *= 1.2              # an unadjusted split-like jump
+    store.write(N50, df)
+    o = run_backtest(spec(), CFG, store)
+    assert o.data_issues == {"jump": 1} and "2019-06-03" in o.data_issue_examples[0]

@@ -132,6 +132,14 @@ def build_report(stored: StoredRun) -> str:
     if not (m["costs_verified"] and m["tax_verified"]):
         parts.append("<div class='banner warn'>Cost or tax rates not yet verified — check config/lab.toml "
                      "against current Zerodha charges and tax rules before trusting these numbers.</div>")
+    issues = m.get("data_issues") or {}
+    if issues:
+        total = sum(issues.values())
+        kinds = ", ".join(f"{k} {v}" for k, v in sorted(issues.items()))
+        examples = "".join(f"<br>{esc(e)}" for e in m.get("data_issue_examples", []))
+        parts.append(f"<div class='banner alert'>Data checks found {total} problem{'' if total == 1 else 's'} "
+                     f"in the candles this run used ({esc(kinds)}). Check them with `lab data validate` before "
+                     f"trusting this result.{examples}</div>")
     if m["holdout_unlocked"]:
         parts.append(f"<div class='banner warn'>Hold-out unlocked: {esc(m['unlock_reason'] or '')}</div>")
 

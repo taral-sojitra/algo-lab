@@ -78,6 +78,8 @@ def save_run(outcome, run_id: str, runs_root: Path, *, variants_tried: int, runs
         "benchmark_metrics": metrics_dict(outcome.benchmark_metrics),
         "dividend_method": outcome.dividend_method,
         "tax_method": tax_method(cfg),
+        "data_issues": outcome.data_issues,
+        "data_issue_examples": outcome.data_issue_examples,
         "costs_verified": cfg.costs.verified,
         "tax_verified": cfg.tax.verified,
         "capital": cfg.run.capital_inr,

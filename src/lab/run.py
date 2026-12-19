@@ -1,6 +1,7 @@
 """One backtest run: the strategy and buy-and-hold over the same window, data, costs and tax."""
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
@@ -8,6 +9,7 @@ from typing import Literal
 import pandas as pd
 
 from lab.config import LabConfig
+from lab.data.validate import validate
 from lab.engine.backtest import EngineResult, EngineSettings, run_engine
 from lab.engine.costs import CostModel
 from lab.errors import LabError
@@ -41,6 +43,8 @@ class RunOutcome:
     strategy_metrics: Metrics
     benchmark_metrics: Metrics
     dividend_method: str
+    data_issues: dict[str, int] = field(default_factory=dict)      # problem counts in the data used
+    data_issue_examples: list[str] = field(default_factory=list)   # first few, "date kind detail"
 
 
 def _dividend_method(yield_annual: float) -> str:
@@ -75,6 +79,7 @@ def run_backtest(spec: RunSpec, cfg: LabConfig, store) -> RunOutcome:
         raise LabError("The test window has fewer than 2 trading days, so no trade could happen. "
                        "Widen --start/--end.")
     start = window["date"].iloc[0].date()
+    issues = _check_data(data, spec.symbol, inst.kind, cfg, store)
 
     settings = EngineSettings(cfg.run.capital_inr, cfg.run.cash_rate_annual, inst.expense_drag_annual,
                               inst.dividend_yield_annual, CostModel(cfg.costs), cfg.tax)
@@ -84,4 +89,17 @@ def run_backtest(spec: RunSpec, cfg: LabConfig, store) -> RunOutcome:
     bench_metrics = compute_metrics(bench_result, cfg.run.capital_inr)
     return RunOutcome(spec, strategy.name, strategy.params, start, data["date"].iloc[-1].date(),
                       strat_result, bench_result, strat_metrics, bench_metrics,
-                      _dividend_method(inst.dividend_yield_annual))
+                      _dividend_method(inst.dividend_yield_annual),
+                      dict(Counter(i.kind for i in issues)),
+                      [f"{i.date} {i.kind} {i.detail}" for i in issues[:5]])
+
+
+def _check_data(data: pd.DataFrame, symbol: str, kind: str, cfg: LabConfig, store) -> list:
+    """Validate exactly the candles this run used, so problems reach the report."""
+    reference = None
+    if symbol != cfg.data.reference_symbol:
+        ref = store.read(cfg.data.reference_symbol)
+        if not ref.empty:
+            reference = ref[(ref["date"] >= data["date"].iloc[0]) & (ref["date"] <= data["date"].iloc[-1])]
+    return validate(data, has_volume=kind == "etf", jump_threshold=cfg.data.jump_threshold,
+                    reference=reference, max_gap_weekdays=cfg.data.max_gap_weekdays)
