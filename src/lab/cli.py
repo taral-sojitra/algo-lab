@@ -1,0 +1,212 @@
+"""The `lab` command line. Run it from the project folder (the one holding config/lab.toml)."""
+from __future__ import annotations
+
+import os
+from collections import Counter
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated, Optional
+
+import typer
+
+from lab.config import LabConfig, load_config
+from lab.errors import LabError
+from lab.paths import ProjectPaths
+
+app = typer.Typer(no_args_is_help=True, add_completion=False,
+                  help="Honest backtesting lab for index strategies on Zerodha Kite Connect data.")
+data_app = typer.Typer(no_args_is_help=True, help="Download, generate and check price data.")
+app.add_typer(data_app, name="data")
+
+DateOpt = Annotated[Optional[datetime], typer.Option(formats=["%Y-%m-%d"], help="YYYY-MM-DD")]
+
+
+@contextmanager
+def _user_errors():
+    try:
+        yield
+    except LabError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1)
+
+
+def _setup() -> tuple[ProjectPaths, LabConfig]:
+    paths = ProjectPaths(Path.cwd())
+    return paths, load_config(paths.config_file)
+
+
+def _now_ist() -> datetime:
+    from lab.data.kite_session import IST
+    return datetime.now(IST)
+
+
+@app.command()
+def login() -> None:
+    """Log in to Kite for today (needs KITE_API_KEY and KITE_API_SECRET in the environment)."""
+    with _user_errors():
+        from kiteconnect import KiteConnect
+        from kiteconnect import exceptions as kx
+        from lab.data import kite_session
+        paths, _ = _setup()
+        key, secret = os.environ.get("KITE_API_KEY"), os.environ.get("KITE_API_SECRET")
+        if not key or not secret:
+            raise LabError("Set the KITE_API_KEY and KITE_API_SECRET environment variables first "
+                           "(never paste them into chats or commit them).")
+        client = KiteConnect(api_key=key)
+        typer.echo(f"Open this address, log in, then copy the address you land on:\n{client.login_url()}")
+        redirect = typer.prompt("Paste the address you were sent to after logging in")
+        try:
+            kite_session.login(client, secret, redirect, paths.session_file, _now_ist())
+        except kx.KiteException as exc:
+            raise LabError(f"Kite refused the login ({type(exc).__name__}). Log in again for a fresh address.") from exc
+        typer.echo("Logged in; session valid until 06:00 IST")
+
+
+@data_app.command("update")
+def data_update(symbol: Annotated[Optional[str], typer.Option(help="Only this symbol")] = None) -> None:
+    """Download or update daily candles from Kite into data/kite, then check them."""
+    with _user_errors():
+        from lab.data.downloader import RateLimiter, update_all
+        from lab.data.kite_source import KiteSource, make_kite_client
+        from lab.data.store import Store
+        paths, cfg = _setup()
+        now = _now_ist()
+        client = make_kite_client(os.environ, paths.session_file, now)
+        store = Store(paths.candles_dir("kite"))
+        results = update_all(KiteSource(client), store, cfg, now.date(),
+                             RateLimiter(cfg.data.requests_per_second), [symbol] if symbol else None)
+        for r in results:
+            note = "  (re-downloaded after a price adjustment)" if r.readjusted else ""
+            typer.echo(f"{r.symbol}: {r.rows_added:+d} rows, data {r.first} to {r.last}{note}")
+        _print_issue_totals(cfg, store)
+
+
+@data_app.command("synthetic")
+def data_synthetic(end: DateOpt = None) -> None:
+    """Write made-up price series for every configured symbol into data/synthetic."""
+    with _user_errors():
+        from lab.data.store import Store
+        from lab.data.synthetic import write_synthetic_store
+        paths, cfg = _setup()
+        last = end.date() if end else datetime.now().date()
+        for s in write_synthetic_store(cfg, Store(paths.candles_dir("synthetic")), last):
+            typer.echo(f"{s}: synthetic data written to {last}")
+
+
+@data_app.command("validate")
+def data_validate(synthetic: Annotated[bool, typer.Option(help="Check data/synthetic instead of data/kite")] = False) -> None:
+    """List problems found in stored candles."""
+    with _user_errors():
+        from lab.data.store import Store
+        from lab.data.validate import validate_store
+        paths, cfg = _setup()
+        found = validate_store(cfg, Store(paths.candles_dir("synthetic" if synthetic else "kite")))
+        if not found:
+            raise LabError("No stored data to check. Run `lab data update` (or `lab data synthetic`) first.")
+        for symbol, issues in found.items():
+            typer.echo(f"{symbol}: {len(issues)} issue(s)")
+            for i in issues[:20]:
+                typer.echo(f"  {i.date}  {i.kind:<12} {i.detail}")
+            if len(issues) > 20:
+                typer.echo(f"  ... and {len(issues) - 20} more")
+
+
+def _print_issue_totals(cfg: LabConfig, store) -> None:
+    from lab.data.validate import validate_store
+    for symbol, issues in validate_store(cfg, store).items():
+        counts = Counter(i.kind for i in issues)
+        summary = ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "no issues"
+        typer.echo(f"  check {symbol}: {summary}")
+
+
+def _parse_params(items: list[str]) -> dict[str, str]:
+    params = {}
+    for item in items:
+        if "=" not in item:
+            raise LabError(f"--param must look like name=value, got {item!r}")
+        key, value = item.split("=", 1)
+        params[key.strip()] = value.strip()
+    return params
+
+
+@app.command()
+def backtest(
+    strategy: Annotated[str, typer.Argument(help="trend_filter or breakout")],
+    symbol: Annotated[str, typer.Option(help="Symbol from config/lab.toml")] = "NSE:NIFTY 50",
+    param: Annotated[Optional[list[str]], typer.Option(help="Change a setting: name=value (creates a new variant)")] = None,
+    start: DateOpt = None,
+    end: DateOpt = None,
+    synthetic: Annotated[bool, typer.Option(help="Use data/synthetic instead of real Kite data")] = False,
+    unlock_holdout: Annotated[bool, typer.Option(help="Include the locked hold-out years (recorded)")] = False,
+    reason: Annotated[Optional[str], typer.Option(help="Why the hold-out is being opened")] = None,
+) -> None:
+    """Backtest a strategy against buy-and-hold, record the trial and write the report."""
+    with _user_errors():
+        from lab.data.store import Store
+        from lab.results.artifacts import load_run, save_run, trial_record_from
+        from lab.results.report import build_report, inr, pct, variants_line
+        from lab.results.trials import TrialRegister, code_version, new_run_id
+        from lab.run import RunSpec, run_backtest
+        paths, cfg = _setup()
+        source = "synthetic" if synthetic else "kite"
+        spec = RunSpec(strategy, _parse_params(param or []), symbol, source,
+                       start.date() if start else None, end.date() if end else None, unlock_holdout, reason)
+        outcome = run_backtest(spec, cfg, Store(paths.candles_dir(source)))
+        now = datetime.now()
+        run_id = new_run_id(now, outcome.strategy_name, outcome.strategy_params, paths.runs_dir)
+        report_path = paths.runs_dir / run_id / "report.html"
+        version = code_version(paths.root)
+        register = TrialRegister(paths.trials_db)
+        register.record(trial_record_from(outcome, run_id, now, version, cfg.sha256, str(report_path)))
+        variants = register.count_variants(outcome.strategy_name)
+        runs = register.count_runs(outcome.strategy_name)
+        unlocks = register.count_unlocks(outcome.strategy_name)
+        run_dir = save_run(outcome, run_id, paths.runs_dir, variants_tried=variants, runs_total=runs,
+                           unlocks=unlocks, code_version=version, cfg=cfg)
+        report_path.write_text(build_report(load_run(run_dir)), encoding="utf-8")
+
+        sm, bm = outcome.strategy_metrics, outcome.benchmark_metrics
+        typer.echo(f"Run {run_id}")
+        if synthetic:
+            typer.echo("SYNTHETIC DATA - not market prices")
+        if not (cfg.costs.verified and cfg.tax.verified):
+            typer.echo("Cost or tax rates not yet verified in config/lab.toml")
+        typer.echo(f"Window {outcome.start} to {outcome.end} on {symbol}")
+        typer.echo(f"{'':22}{'Strategy':>16}{'Buy and hold':>16}")
+        typer.echo(f"{'Final value after tax':22}{inr(sm.final_after_tax):>16}{inr(bm.final_after_tax):>16}")
+        typer.echo(f"{'Worst fall from a high':22}{pct(sm.max_drawdown):>16}{pct(bm.max_drawdown):>16}")
+        typer.echo(f"{'Trades':22}{sm.trades:>16}{bm.trades:>16}")
+        typer.echo(variants_line(outcome.strategy_name, variants, runs, unlocks))
+        typer.echo(f"Report: {report_path}")
+
+
+@app.command()
+def report(run_id: Annotated[str, typer.Argument(help="Run id from `lab trials`")]) -> None:
+    """Rebuild a run's HTML report from its saved results."""
+    with _user_errors():
+        from lab.results.artifacts import load_run
+        from lab.results.report import build_report
+        paths, _ = _setup()
+        stored = load_run(paths.runs_dir / run_id)
+        out = stored.run_dir / "report.html"
+        out.write_text(build_report(stored), encoding="utf-8")
+        typer.echo(str(out))
+
+
+@app.command()
+def trials(strategy: Annotated[Optional[str], typer.Option(help="Only this strategy")] = None) -> None:
+    """List recorded runs, newest first."""
+    with _user_errors():
+        import json
+        from lab.results.report import pct
+        from lab.results.trials import TrialRegister
+        paths, _ = _setup()
+        rows = TrialRegister(paths.trials_db).list_runs(strategy)
+        if not rows:
+            typer.echo("No runs recorded yet.")
+            return
+        for r in rows:
+            line = (f"{r.run_id}  {r.symbol}  {json.dumps(r.params, sort_keys=True)}  {r.data_source}  "
+                    f"CAGR {pct(r.metrics.get('cagr_after_tax'))}  MaxDD {pct(r.metrics.get('max_drawdown'))}")
+            typer.echo(line + ("  UNLOCKED" if r.holdout_unlocked else ""))

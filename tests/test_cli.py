@@ -1,0 +1,44 @@
+import shutil
+import pytest
+from typer.testing import CliRunner
+from lab.cli import app
+from tests.helpers import CONFIG
+
+R = CliRunner()
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    (tmp_path / "config").mkdir()
+    shutil.copy(CONFIG, tmp_path / "config" / "lab.toml")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("KITE_API_KEY", raising=False)
+    assert R.invoke(app, ["data", "synthetic", "--end", "2024-12-31"]).exit_code == 0
+    return tmp_path
+
+
+def test_backtest_report_and_trials_end_to_end(project):
+    r = R.invoke(app, ["backtest", "trend_filter", "--synthetic"])
+    assert r.exit_code == 0, r.output
+    run_id = next(line.split()[-1] for line in r.output.splitlines() if line.startswith("Run "))
+    assert "Synthetic data" in (project / "runs" / run_id / "report.html").read_text()
+    assert "1 variant of trend_filter tried" in r.output
+    r2 = R.invoke(app, ["backtest", "trend_filter", "--synthetic", "--param", "sma_days=150"])
+    assert "2 variants of trend_filter tried" in r2.output
+    assert R.invoke(app, ["report", run_id]).exit_code == 0
+    assert R.invoke(app, ["trials"]).output.count("trend_filter") == 2
+    assert R.invoke(app, ["data", "validate", "--synthetic"]).exit_code == 0
+
+
+def test_holdout_guard_on_the_command_line(project):
+    r = R.invoke(app, ["backtest", "trend_filter", "--synthetic", "--end", "2023-06-30"])
+    assert r.exit_code == 1 and "hold-out" in r.output and "Traceback" not in r.output
+    assert R.invoke(app, ["backtest", "trend_filter", "--synthetic", "--unlock-holdout", "--reason", "short"]).exit_code == 1
+    ok = R.invoke(app, ["backtest", "trend_filter", "--synthetic", "--unlock-holdout",
+                        "--reason", "final hold-out check, trend filter v1"])
+    assert ok.exit_code == 0 and "UNLOCKED" in R.invoke(app, ["trials"]).output
+
+
+def test_update_without_key_explains(project):
+    r = R.invoke(app, ["data", "update"])
+    assert r.exit_code == 1 and "KITE_API_KEY" in r.output
