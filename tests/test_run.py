@@ -56,7 +56,7 @@ def test_tax_and_dividend_method(store):
     o = run_backtest(spec(), CFG, store)
     m = o.strategy_metrics
     assert m.final_after_tax == approx(o.strategy.final_value - m.tax)
-    assert "1.30% a year" in o.dividend_method
+    assert "1.30% a year" in o.dividend_method and "reinvested" in o.dividend_method
 
 
 def test_falling_market_runs_with_zero_trades(tmp_path):

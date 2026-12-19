@@ -78,9 +78,10 @@ def test_costs_and_slippage_on_entry():
     assert t.buy_costs == approx(189.1402124)
 
 
-def test_dividends_and_expense_drag_while_held():
+def test_dividends_are_reinvested_and_expense_drag_applies_while_held():
     r = go(Scripted(default=Decision(1.0)), drag=0.0365, div=0.0365)
-    assert r.dividends == approx(0.29800956) and r.final_value == approx(950.98781512)
+    assert r.dividends == approx(0.29803867) and r.final_value == approx(950.97504102)
+    assert r.equity["cash"].iloc[-1] == approx(0.0)          # dividends do not pile up as idle cash
 
 
 def test_strategy_never_sees_future_bars():

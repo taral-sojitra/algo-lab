@@ -47,8 +47,8 @@ class RunOutcome:
 def _dividend_method(yield_annual: float) -> str:
     if yield_annual == 0:
         return "No dividend adjustment (ETF price series)"
-    return (f"Estimated dividends of {yield_annual * 100:.2f}% a year added to strategy and benchmark "
-            "while invested (not a total-return series)")
+    return (f"Estimated dividends of {yield_annual * 100:.2f}% a year reinvested by strategy and benchmark "
+            "while invested (approximates a total-return index)")
 
 
 def run_backtest(spec: RunSpec, cfg: LabConfig, store) -> RunOutcome:

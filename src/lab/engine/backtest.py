@@ -93,9 +93,11 @@ def run_engine(candles: pd.DataFrame, strategy, start: date, settings: EngineSet
             days = (today - dates[t - 1]).days
             book.cash *= (1 + settings.cash_rate_annual) ** (days / 365)
             if book.units > 0:
-                income = book.units * c[t - 1] * settings.dividend_yield_annual * days / 365
-                book.cash += income
-                dividends += income
+                # Dividends are reinvested in the position (like a total-return index), so a
+                # fully invested benchmark stays fully invested.
+                rate = settings.dividend_yield_annual * days / 365
+                dividends += book.units * c[t - 1] * rate
+                book.units *= 1 + rate
                 book.units *= (1 - settings.expense_drag_annual) ** (days / 365)
 
         if pending is not None:
