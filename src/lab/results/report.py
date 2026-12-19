@@ -26,7 +26,7 @@ EXPLANATIONS: dict[str, str] = {
     "largest_losses": "The three worst trades. Big single losses are what end trading careers.",
     "costs_paid": "Trading taxes, exchange, regulator, stamp and depository charges paid on every buy and sell.",
     "slippage_paid": "Money lost because fills happen a little worse than the quoted price.",
-    "tax": "Estimated capital gains tax on realised profits, including the final sale. An estimate, not advice.",
+    "tax": "Estimated tax on realised gains and cash interest, paid each April, plus the final sale. An estimate, not advice.",
     "dividends": "Estimated dividends received while invested.",
 }
 
@@ -172,7 +172,8 @@ def build_report(stored: StoredRun) -> str:
     parts.append("<h2>Run details</h2><table>")
     details = [
         ("Window", f"{m['start']} to {m['end']}"), ("Symbol", m["symbol"]), ("Data source", m["data_source"]),
-        ("Dividends", m["dividend_method"]), ("Starting capital", inr(m["capital"])),
+        ("Dividends", m["dividend_method"]), ("Tax", m.get("tax_method", "not recorded")),
+        ("Starting capital", inr(m["capital"])),
         ("Cash earns", f"{pct(m['cash_rate_annual'])} a year"), ("Hold-out starts", m["holdout_start"]),
         ("Code version", m["code_version"]), ("Config sha256", m["config_sha256"]),
         ("Open position", "An open position is valued as if sold at the last close, after costs."),

@@ -55,7 +55,8 @@ def test_missing_symbol_tells_which_command(tmp_path):
 def test_tax_and_dividend_method(store):
     o = run_backtest(spec(), CFG, store)
     m = o.strategy_metrics
-    assert m.final_after_tax == approx(o.strategy.final_value - m.tax)
+    assert m.final_after_tax == approx(o.strategy.final_value) and m.tax == approx(o.strategy.tax_paid)
+    assert o.benchmark.tax_paid > 0                       # one sale at the end, taxed like everything else
     assert "1.30% a year" in o.dividend_method and "reinvested" in o.dividend_method
 
 

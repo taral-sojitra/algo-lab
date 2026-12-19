@@ -8,7 +8,7 @@ from lab.engine.backtest import EngineSettings, run_engine
 from lab.engine.costs import CostModel
 from lab.errors import LabError
 from lab.strategy.base import Decision
-from tests.helpers import candles, etf_costs, zero_costs
+from tests.helpers import candles, etf_costs, simple_tax, zero_costs
 
 BARS = [("2024-01-01", 100, 101, 99, 100), ("2024-01-02", 102, 104, 101, 103),
         ("2024-01-03", 105, 106, 104, 105), ("2024-01-04", 104, 105, 95, 96),
@@ -31,8 +31,8 @@ class Scripted:
         return self.plan.get(today, self.default)
 
 
-def settings(capital=1000, costs=None, cash=0.0, drag=0.0, div=0.0):
-    return EngineSettings(capital, cash, drag, div, CostModel(costs or zero_costs()))
+def settings(capital=1000, costs=None, cash=0.0, drag=0.0, div=0.0, tax=None):
+    return EngineSettings(capital, cash, drag, div, CostModel(costs or zero_costs()), tax)
 
 
 def go(strat, bars=BARS, start=D1, **kw):
@@ -103,3 +103,28 @@ def test_trading_starts_at_start_but_history_is_complete():
 def test_only_zero_or_full_exposure():
     with pytest.raises(LabError, match="exposure"):
         go(Scripted(default=Decision(0.5)))
+
+
+def test_tax_on_a_gain_is_set_aside_then_paid_in_april():
+    bars = [("2024-03-01", 100, 100, 100, 100), ("2024-03-04", 100, 100, 100, 100),
+            ("2024-03-05", 150, 150, 150, 150), ("2024-03-06", 150, 150, 150, 150),
+            ("2024-04-01", 150, 150, 150, 150), ("2024-04-02", 150, 150, 150, 150)]
+    plan = {date(2024, 3, 1): Decision(1.0), date(2024, 3, 4): Decision(0.0)}
+    r = go(Scripted(plan, default=Decision(1.0)), bars=bars, start=date(2024, 3, 1), tax=simple_tax())
+    # sold 10 units at 150 on 5 Mar: gain 500, short-term tax 100 is set aside, not reinvested
+    assert r.trades[1].entry_units == approx(1400 / 150)
+    assert r.equity.set_index("date").loc["2024-04-01", "cash"] == approx(0.0)   # paid in April
+    assert r.tax_paid == approx(100) and r.final_value == approx(1400)
+
+
+def test_cash_interest_is_taxed():
+    bars = [("2024-04-01", 100, 100, 100, 100), ("2024-04-08", 100, 100, 100, 100)]
+    r = go(Scripted(), bars=bars, start=date(2024, 4, 1), cash=0.10, tax=simple_tax())
+    assert r.tax_paid == approx(0.54886141) and r.final_value == approx(1001.28067662)
+
+
+def test_gain_still_open_at_the_end_is_taxed_at_the_end():
+    bars = [("2024-04-01", 100, 100, 100, 100), ("2024-04-02", 100, 100, 100, 100),
+            ("2024-04-03", 150, 150, 150, 150)]
+    r = go(Scripted(default=Decision(1.0)), bars=bars, start=date(2024, 4, 1), tax=simple_tax())
+    assert r.trades[-1].exit_reason == "end" and r.tax_paid == approx(100) and r.final_value == approx(1400)

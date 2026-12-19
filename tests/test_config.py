@@ -17,6 +17,7 @@ def test_default_config_loads_pinned_values():
     assert cfg.costs.stt_sell_rate == 0.00001
     assert cfg.costs.verified is False
     assert cfg.tax.ltcg_exemption_inr_per_fy == 125_000
+    assert cfg.tax.interest_tax_rate == 0.312
     assert [i.symbol for i in cfg.instruments] == [
         "NSE:NIFTY 50", "NSE:NIFTYBEES", "NSE:NIFTY BANK", "NSE:NIFTY NEXT 50"]
     assert len(cfg.sha256) == 64

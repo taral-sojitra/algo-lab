@@ -13,7 +13,6 @@ from lab.engine.costs import CostModel
 from lab.errors import LabError
 from lab.holdout import holdout_window
 from lab.results.metrics import Metrics, compute_metrics
-from lab.results.tax import estimate_tax
 from lab.strategy.buy_and_hold import BuyAndHold
 from lab.strategy.registry import get_strategy
 
@@ -78,11 +77,11 @@ def run_backtest(spec: RunSpec, cfg: LabConfig, store) -> RunOutcome:
     start = window["date"].iloc[0].date()
 
     settings = EngineSettings(cfg.run.capital_inr, cfg.run.cash_rate_annual, inst.expense_drag_annual,
-                              inst.dividend_yield_annual, CostModel(cfg.costs))
+                              inst.dividend_yield_annual, CostModel(cfg.costs), cfg.tax)
     strat_result = run_engine(data, strategy, start, settings)
     bench_result = run_engine(data, BuyAndHold(), start, settings)
-    strat_metrics = compute_metrics(strat_result, cfg.run.capital_inr, estimate_tax(strat_result.trades, cfg.tax))
-    bench_metrics = compute_metrics(bench_result, cfg.run.capital_inr, estimate_tax(bench_result.trades, cfg.tax))
+    strat_metrics = compute_metrics(strat_result, cfg.run.capital_inr)
+    bench_metrics = compute_metrics(bench_result, cfg.run.capital_inr)
     return RunOutcome(spec, strategy.name, strategy.params, start, data["date"].iloc[-1].date(),
                       strat_result, bench_result, strat_metrics, bench_metrics,
                       _dividend_method(inst.dividend_yield_annual))

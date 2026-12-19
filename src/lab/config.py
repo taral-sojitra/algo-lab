@@ -53,6 +53,7 @@ class TaxConfig:
     ltcg_exemption_inr_per_fy: float
     cess_rate: float
     long_term_after_days: int
+    interest_tax_rate: float
 
 
 @dataclass(frozen=True)

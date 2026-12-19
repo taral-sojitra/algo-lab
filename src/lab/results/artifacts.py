@@ -28,6 +28,15 @@ def _jsonable(value):
     return value
 
 
+def tax_method(cfg: LabConfig) -> str:
+    t = cfg.tax
+    return (f"Capital gains tax ({t.stcg_rate:.1%} short term, {t.ltcg_rate:.1%} long term above "
+            f"Rs {t.ltcg_exemption_inr_per_fy:,.0f} a year, plus {t.cess_rate:.0%} cess) and tax on cash interest "
+            f"({t.interest_tax_rate:.1%}) are set aside when earned and paid each April for the year before; "
+            "the last year is paid at the end. Not modelled: surcharge, advance-tax dates, the 8-year limit "
+            "on carrying losses forward.")
+
+
 def metrics_dict(m: Metrics) -> dict:
     return _jsonable(dataclasses.asdict(m))
 
@@ -68,6 +77,7 @@ def save_run(outcome, run_id: str, runs_root: Path, *, variants_tried: int, runs
         "strategy_metrics": metrics_dict(outcome.strategy_metrics),
         "benchmark_metrics": metrics_dict(outcome.benchmark_metrics),
         "dividend_method": outcome.dividend_method,
+        "tax_method": tax_method(cfg),
         "costs_verified": cfg.costs.verified,
         "tax_verified": cfg.tax.verified,
         "capital": cfg.run.capital_inr,

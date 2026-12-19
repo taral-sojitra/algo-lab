@@ -45,3 +45,9 @@ def zero_costs():
     return CostConfig(verified=True, brokerage_per_order_inr=0.0, stt_buy_rate=0.0, stt_sell_rate=0.0,
                       exchange_txn_rate=0.0, sebi_fee_rate=0.0, stamp_duty_buy_rate=0.0, gst_rate=0.0,
                       dp_charge_per_sell_inr=0.0, slippage_bps=0)
+
+
+def simple_tax(stcg=0.2, ltcg=0.125, exemption=0.0, cess=0.0, interest=0.3):
+    from lab.config import TaxConfig
+    return TaxConfig(verified=True, stcg_rate=stcg, ltcg_rate=ltcg, ltcg_exemption_inr_per_fy=exemption,
+                     cess_rate=cess, long_term_after_days=365, interest_tax_rate=interest)

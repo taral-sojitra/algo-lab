@@ -37,6 +37,7 @@ ltcg_rate = 0.125
 ltcg_exemption_inr_per_fy = 125000
 cess_rate = 0.04
 long_term_after_days = 365
+interest_tax_rate = 0.312          # cash (liquid-fund) gains at your slab rate incl. cess; set yours
 
 [[instruments]]
 symbol = "NSE:NIFTY 50"

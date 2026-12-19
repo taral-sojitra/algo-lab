@@ -40,3 +40,9 @@ def test_unverified_rates_banner_and_self_contained(stored):
     html = build_report(load_run(stored))
     assert "not yet verified" in html and "<script" in html
     assert not re.findall(r"<script[^>]*\ssrc=", html)   # nothing is loaded from a CDN
+
+
+def test_tax_method_and_omissions_are_stated(stored):
+    html = build_report(load_run(stored))
+    assert "paid each April for the year before" in html and "Not modelled: surcharge" in html
+    assert "31.2%" in html                                   # cash interest taxed at the configured slab rate

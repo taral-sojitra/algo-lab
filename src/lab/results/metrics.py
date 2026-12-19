@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 
 from lab.engine.backtest import EngineResult
-from lab.results.tax import TaxEstimate
 
 
 @dataclass(frozen=True)
@@ -43,10 +42,11 @@ def _mean(values) -> float | None:
     return float(np.mean(values)) if len(values) else None
 
 
-def compute_metrics(result: EngineResult, capital: float, tax: TaxEstimate) -> Metrics:
+def compute_metrics(result: EngineResult, capital: float) -> Metrics:
+    """Tax is whatever the engine paid (settled each April and at the end)."""
     eq = result.equity.set_index("date")["equity"]
     start, end = eq.index[0].date(), eq.index[-1].date()
-    final_after_tax = result.final_value - tax.total
+    final_after_tax = result.final_value
     days = (end - start).days
     growth = final_after_tax / capital
     cagr = (growth ** (365.25 / days) - 1) if days > 0 and growth > 0 else (-1.0 if days > 0 else None)
@@ -71,7 +71,8 @@ def compute_metrics(result: EngineResult, capital: float, tax: TaxEstimate) -> M
 
     return Metrics(
         start=start, end=end, initial=capital,
-        final_pre_tax=result.final_value, tax=tax.total, final_after_tax=final_after_tax,
+        final_pre_tax=result.final_value + result.tax_paid, tax=result.tax_paid,
+        final_after_tax=final_after_tax,
         total_return_after_tax=final_after_tax / capital - 1, cagr_after_tax=cagr,
         max_drawdown=drawdown, worst_month=worst_month, losing_months_share=losing_share,
         volatility_annual=volatility,
