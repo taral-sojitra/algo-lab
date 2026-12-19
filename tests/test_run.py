@@ -1,0 +1,67 @@
+from datetime import date
+import pandas as pd
+import pytest
+from pytest import approx
+from lab.config import load_config
+from lab.data.store import Store
+from lab.data.synthetic import make_synthetic
+from lab.errors import LabError
+from lab.run import RunSpec, run_backtest
+from tests.helpers import CONFIG, candles
+
+CFG = load_config(CONFIG)
+N50 = "NSE:NIFTY 50"
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = Store(tmp_path)
+    s.write(N50, make_synthetic(date(2015, 1, 1), date(2024, 12, 31), seed=3))
+    return s
+
+
+def spec(**kw):
+    return RunSpec(**{"strategy": "trend_filter", "params": {}, "symbol": N50, "data_source": "synthetic", **kw})
+
+
+def test_default_window_is_warmup_to_day_before_holdout(store):
+    o = run_backtest(spec(), CFG, store)
+    data = store.read(N50)
+    assert o.start == data["date"].iloc[199].date() and o.end == date(2022, 12, 30)
+    assert o.strategy.equity["date"].equals(o.benchmark.equity["date"])
+    assert o.benchmark.trades[0].entry_date == data["date"].iloc[200].date()
+    assert o.strategy_params == {"sma_days": 200}
+
+
+def test_start_before_warmup_names_earliest_start(store):
+    earliest = store.read(N50)["date"].iloc[199].date().isoformat()
+    with pytest.raises(LabError, match=earliest):
+        run_backtest(spec(start=date(2015, 1, 1)), CFG, store)
+
+
+def test_window_too_short(store):
+    first = store.read(N50)["date"].iloc[199].date()
+    with pytest.raises(LabError, match="fewer than 2"):
+        run_backtest(spec(start=first, end=first), CFG, store)
+
+
+def test_missing_symbol_tells_which_command(tmp_path):
+    with pytest.raises(LabError, match="lab data synthetic"):
+        run_backtest(spec(), CFG, Store(tmp_path))
+    with pytest.raises(LabError, match="lab data update"):
+        run_backtest(spec(data_source="kite"), CFG, Store(tmp_path))
+
+
+def test_tax_and_dividend_method(store):
+    o = run_backtest(spec(), CFG, store)
+    m = o.strategy_metrics
+    assert m.final_after_tax == approx(o.strategy.final_value - m.tax)
+    assert "1.30% a year" in o.dividend_method
+
+
+def test_falling_market_runs_with_zero_trades(tmp_path):
+    s = Store(tmp_path)
+    s.write(N50, candles([(str(d.date()), 1000 - i, 1001 - i, 999 - i, 1000 - i)
+                          for i, d in enumerate(pd.bdate_range("2020-01-01", periods=260))]))
+    o = run_backtest(spec(), CFG, s)
+    assert o.strategy_metrics.trades == 0 and o.strategy_metrics.win_rate is None
