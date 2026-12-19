@@ -83,6 +83,7 @@ class TrialRegister:
                 "data_end TEXT NOT NULL, code_version TEXT NOT NULL, holdout_unlocked INTEGER NOT NULL, "
                 "unlock_reason TEXT, config_sha256 TEXT NOT NULL, metrics_json TEXT NOT NULL, "
                 "report_path TEXT NOT NULL)")
+            con.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.db_path)
@@ -96,18 +97,27 @@ class TrialRegister:
         with self._connect() as con:
             con.execute(f"INSERT INTO runs ({', '.join(_COLUMNS)}) VALUES ({', '.join('?' * len(_COLUMNS))})", values)
 
-    def _count(self, sql: str, strategy: str) -> int:
+    def pin_holdout(self, holdout_start: date) -> date:
+        """The first hold-out start ever used is stored; later config edits cannot move it."""
         with self._connect() as con:
-            return int(con.execute(sql, (strategy,)).fetchone()[0])
+            con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('holdout_start', ?)",
+                        (holdout_start.isoformat(),))
+            return date.fromisoformat(con.execute("SELECT value FROM meta WHERE key = 'holdout_start'").fetchone()[0])
 
-    def count_variants(self, strategy: str) -> int:
-        return self._count("SELECT COUNT(DISTINCT variant_key) FROM runs WHERE strategy = ?", strategy)
+    def _count(self, sql: str, *args) -> int:
+        with self._connect() as con:
+            return int(con.execute(sql, args).fetchone()[0])
 
-    def count_runs(self, strategy: str) -> int:
-        return self._count("SELECT COUNT(*) FROM runs WHERE strategy = ?", strategy)
+    def count_variants(self, strategy: str, data_source: str) -> int:
+        return self._count("SELECT COUNT(DISTINCT variant_key) FROM runs WHERE strategy = ? AND data_source = ?",
+                           strategy, data_source)
 
-    def count_unlocks(self, strategy: str) -> int:
-        return self._count("SELECT COUNT(*) FROM runs WHERE strategy = ? AND holdout_unlocked = 1", strategy)
+    def count_runs(self, strategy: str, data_source: str) -> int:
+        return self._count("SELECT COUNT(*) FROM runs WHERE strategy = ? AND data_source = ?", strategy, data_source)
+
+    def count_unlocks(self, data_source: str) -> int:
+        """Hold-out openings by any strategy: a peek with one strategy informs all the others."""
+        return self._count("SELECT COUNT(*) FROM runs WHERE data_source = ? AND holdout_unlocked = 1", data_source)
 
     def list_runs(self, strategy: str | None = None, limit: int = 50) -> list[TrialRow]:
         sql = f"SELECT {', '.join(_COLUMNS)} FROM runs"

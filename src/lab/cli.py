@@ -143,28 +143,16 @@ def backtest(
 ) -> None:
     """Backtest a strategy against buy-and-hold, record the trial and write the report."""
     with _user_errors():
-        from lab.data.store import Store
-        from lab.results.artifacts import load_run, save_run, trial_record_from
-        from lab.results.report import build_report, inr, pct, variants_line
-        from lab.results.trials import TrialRegister, code_version, new_run_id
-        from lab.run import RunSpec, run_backtest
+        from lab.record import run_and_record
+        from lab.results.report import inr, pct, variants_line
+        from lab.run import RunSpec
         paths, cfg = _setup()
         source = "synthetic" if synthetic else "kite"
         spec = RunSpec(strategy, _parse_params(param or []), symbol, source,
                        start.date() if start else None, end.date() if end else None, unlock_holdout, reason)
-        outcome = run_backtest(spec, cfg, Store(paths.candles_dir(source)))
-        now = datetime.now()
-        run_id = new_run_id(now, outcome.strategy_name, outcome.strategy_params, paths.runs_dir)
-        report_path = paths.runs_dir / run_id / "report.html"
-        version = code_version(paths.root)
-        register = TrialRegister(paths.trials_db)
-        register.record(trial_record_from(outcome, run_id, now, version, cfg.sha256, str(report_path)))
-        variants = register.count_variants(outcome.strategy_name)
-        runs = register.count_runs(outcome.strategy_name)
-        unlocks = register.count_unlocks(outcome.strategy_name)
-        run_dir = save_run(outcome, run_id, paths.runs_dir, variants_tried=variants, runs_total=runs,
-                           unlocks=unlocks, code_version=version, cfg=cfg)
-        report_path.write_text(build_report(load_run(run_dir)), encoding="utf-8")
+        rec = run_and_record(spec, cfg, paths, datetime.now())
+        outcome, run_id, report_path = rec.outcome, rec.run_id, rec.report_path
+        variants, runs, unlocks = rec.variants, rec.runs, rec.unlocks
 
         sm, bm = outcome.strategy_metrics, outcome.benchmark_metrics
         typer.echo(f"Run {run_id}")

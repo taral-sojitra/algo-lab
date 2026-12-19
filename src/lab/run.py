@@ -43,6 +43,7 @@ class RunOutcome:
     strategy_metrics: Metrics
     benchmark_metrics: Metrics
     dividend_method: str
+    holdout_start: date | None = None                               # the hold-out start this run respected
     data_issues: dict[str, int] = field(default_factory=dict)      # problem counts in the data used
     data_issue_examples: list[str] = field(default_factory=list)   # first few, "date kind detail"
 
@@ -54,13 +55,15 @@ def _dividend_method(yield_annual: float) -> str:
             "while invested (approximates a total-return index)")
 
 
-def run_backtest(spec: RunSpec, cfg: LabConfig, store) -> RunOutcome:
+def run_backtest(spec: RunSpec, cfg: LabConfig, store, holdout_start: date | None = None) -> RunOutcome:
+    """holdout_start overrides the config value (lab.record passes the pinned one)."""
+    holdout_start = holdout_start or cfg.run.holdout_start
     inst = cfg.instrument(spec.symbol)
     data = store.read(spec.symbol)
     if data.empty:
         command = "lab data synthetic" if spec.data_source == "synthetic" else "lab data update"
         raise LabError(f"No {spec.data_source} data for {spec.symbol}. Run `{command}` first.")
-    data = holdout_window(data, holdout_start=cfg.run.holdout_start, start=spec.start, end=spec.end,
+    data = holdout_window(data, holdout_start=holdout_start, start=spec.start, end=spec.end,
                           unlock=spec.unlock_holdout, reason=spec.unlock_reason,
                           min_reason_chars=cfg.run.min_unlock_reason_chars)
 
@@ -89,7 +92,7 @@ def run_backtest(spec: RunSpec, cfg: LabConfig, store) -> RunOutcome:
     bench_metrics = compute_metrics(bench_result, cfg.run.capital_inr)
     return RunOutcome(spec, strategy.name, strategy.params, start, data["date"].iloc[-1].date(),
                       strat_result, bench_result, strat_metrics, bench_metrics,
-                      _dividend_method(inst.dividend_yield_annual),
+                      _dividend_method(inst.dividend_yield_annual), holdout_start,
                       dict(Counter(i.kind for i in issues)),
                       [f"{i.date} {i.kind} {i.detail}" for i in issues[:5]])
 

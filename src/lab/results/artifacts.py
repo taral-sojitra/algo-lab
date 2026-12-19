@@ -73,7 +73,7 @@ def save_run(outcome, run_id: str, runs_root: Path, *, variants_tried: int, runs
         "end": outcome.end.isoformat(),
         "holdout_unlocked": spec.unlock_holdout,
         "unlock_reason": spec.unlock_reason if spec.unlock_holdout else None,
-        "holdout_start": cfg.run.holdout_start.isoformat(),
+        "holdout_start": (outcome.holdout_start or cfg.run.holdout_start).isoformat(),
         "strategy_metrics": metrics_dict(outcome.strategy_metrics),
         "benchmark_metrics": metrics_dict(outcome.benchmark_metrics),
         "dividend_method": outcome.dividend_method,

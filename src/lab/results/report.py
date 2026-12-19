@@ -96,7 +96,7 @@ def _plural(n: int, word: str) -> str:
 
 def variants_line(strategy: str, variants: int, runs: int, unlocks: int) -> str:
     return (f"{_plural(variants, 'variant')} of {strategy} tried "
-            f"({_plural(runs, 'run')}, hold-out opened {_plural(unlocks, 'time')})")
+            f"({_plural(runs, 'run')}, hold-out opened {_plural(unlocks, 'time')} by any strategy)")
 
 
 def _charts(equity: pd.DataFrame) -> str:
