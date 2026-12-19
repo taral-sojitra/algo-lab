@@ -30,3 +30,18 @@ class FakeSource:
             raise exc
         mask = (self.series["date"] >= pd.Timestamp(start)) & (self.series["date"] <= pd.Timestamp(end))
         return self.series[mask].reset_index(drop=True)
+
+
+def etf_costs():
+    """The ETF delivery cost rates pinned in the plan (fixed here so config edits don't move tests)."""
+    from lab.config import CostConfig
+    return CostConfig(verified=False, brokerage_per_order_inr=0.0, stt_buy_rate=0.0, stt_sell_rate=0.00001,
+                      exchange_txn_rate=0.0000322, sebi_fee_rate=0.000001, stamp_duty_buy_rate=0.00015,
+                      gst_rate=0.18, dp_charge_per_sell_inr=15.34, slippage_bps=5)
+
+
+def zero_costs():
+    from lab.config import CostConfig
+    return CostConfig(verified=True, brokerage_per_order_inr=0.0, stt_buy_rate=0.0, stt_sell_rate=0.0,
+                      exchange_txn_rate=0.0, sebi_fee_rate=0.0, stamp_duty_buy_rate=0.0, gst_rate=0.0,
+                      dp_charge_per_sell_inr=0.0, slippage_bps=0)
