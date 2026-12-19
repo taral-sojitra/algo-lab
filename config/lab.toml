@@ -1,0 +1,63 @@
+# Algo lab configuration. Every rate, date and amount used by the lab lives here.
+# Numbers marked "approximate" or "verify" must be checked before trusting a real run;
+# set verified = true in [costs] and [tax] once you have checked them.
+
+[run]
+capital_inr = 1000000
+cash_rate_annual = 0.065            # liquid-fund stand-in, approximate
+holdout_start = 2023-01-01
+min_unlock_reason_chars = 10
+
+[data]
+history_start = 1995-01-01
+max_days_per_request = 2000
+requests_per_second = 3
+overlap_days = 30
+readjust_tolerance = 0.005
+jump_threshold = 0.08
+max_gap_weekdays = 4
+reference_symbol = "NSE:NIFTY 50"
+
+[costs]                             # Zerodha, ETF delivery (index backtests are charged as the ETF)
+verified = false
+brokerage_per_order_inr = 0.0
+stt_buy_rate = 0.0
+stt_sell_rate = 0.00001             # 0.001% sell side, Zerodha support "STT on ETFs"
+exchange_txn_rate = 0.0000322       # NSE 0.00322%, zerodha.com/charges
+sebi_fee_rate = 0.000001            # Rs 10 per crore
+stamp_duty_buy_rate = 0.00015
+gst_rate = 0.18                     # on brokerage + exchange + SEBI fee
+dp_charge_per_sell_inr = 15.34
+slippage_bps = 5
+
+[tax]
+verified = false
+stcg_rate = 0.20
+ltcg_rate = 0.125
+ltcg_exemption_inr_per_fy = 125000
+cess_rate = 0.04
+long_term_after_days = 365
+
+[[instruments]]
+symbol = "NSE:NIFTY 50"
+kind = "index"
+expense_drag_annual = 0.0004        # approximate Nifty ETF expense ratio
+dividend_yield_annual = 0.013       # approximate
+
+[[instruments]]
+symbol = "NSE:NIFTYBEES"
+kind = "etf"
+expense_drag_annual = 0.0           # ETF price is already net of expenses
+dividend_yield_annual = 0.0
+
+[[instruments]]
+symbol = "NSE:NIFTY BANK"
+kind = "index"
+expense_drag_annual = 0.0015        # approximate
+dividend_yield_annual = 0.008       # approximate
+
+[[instruments]]
+symbol = "NSE:NIFTY NEXT 50"
+kind = "index"
+expense_drag_annual = 0.0015        # approximate
+dividend_yield_annual = 0.012       # approximate
