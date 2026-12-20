@@ -9,7 +9,7 @@ import pandas as pd
 
 from lab.config import TaxConfig
 from lab.engine.costs import CostModel
-from lab.engine.risk import check_exposure
+from lab.engine.risk import check_exposure, check_stop_distance
 from lab.engine.trade import Trade
 from lab.errors import LabError
 from lab.results.tax import estimate_tax, financial_year
@@ -164,6 +164,7 @@ def run_engine(candles: pd.DataFrame, strategy, start: date, settings: EngineSet
             portfolio = Portfolio(book.cash, book.units, entry.get("price"), entry.get("date"))
             decision = strategy.decide(candles.iloc[: t + 1], portfolio)
             check_exposure(decision.target_exposure)
+            check_stop_distance(decision.stop_distance)
             pending = decision
 
     if book.units > 0:
