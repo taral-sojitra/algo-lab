@@ -15,6 +15,7 @@ dependencies = [
     "typer>=0.12",
     "plotly>=5.20",
     "kiteconnect>=5.0",
+    "requests>=2.31",
 ]
 
 [project.optional-dependencies]

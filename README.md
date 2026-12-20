@@ -8,9 +8,12 @@ It never places orders. Design: `docs/2026-12-19-research-lab-design.md`.
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest            # everything runs offline
+source .venv/bin/activate   # Windows: .venv\Scripts\activate — do this in every new terminal
+pip install -e ".[dev]"
+pytest -q                   # everything runs offline
 ```
+
+The `lab` command only exists while the virtual environment is active (or call `.venv/bin/lab`).
 
 Real data needs a Kite Connect **Connect** plan (₹500 a month). Put your keys in environment
 variables — never paste them into chats, emails or code, and never commit them:
@@ -25,6 +28,7 @@ export KITE_API_SECRET=...
 ```bash
 lab login                      # once a day; the session ends at 06:00 IST
 lab data update                # download / update candles into data/kite, then check them
+                               # (today's candle is only fetched after 16:00 IST, once it is final)
 lab data validate              # list data problems (jumps, gaps, bad candles)
 lab backtest trend_filter      # run a strategy against buy-and-hold on NSE:NIFTY 50
 lab backtest breakout --symbol "NSE:NIFTY BANK"
@@ -52,8 +56,24 @@ Synthetic results carry a red banner. They prove the lab works; they say nothing
   `lab backtest trend_filter --unlock-holdout --reason "final check of the trend filter"`.
   Each unlock is recorded and shown on the report; a hold-out opened many times is no longer a hold-out.
 
+## When the data checks complain
+
+`lab data validate` and every report list problems in the prices a run used:
+
+- **jump** — the price opened more than 8% away from the previous close. That is either a real event
+  (an election result, a crash) or a corporate action Kite has not adjusted. Check the date in the news.
+  If it was real, add it to that instrument in `config/lab.toml`, e.g. `accepted_jumps = [2020-03-23]`,
+  and it stops being reported. The config file's fingerprint is recorded with every run, so this is visible.
+- **stale_opens / flat_bars** — many bars open exactly at the previous close, or have open = high = low = close.
+  The opening prices are probably filled in rather than traded, so "fill at the next open" is not
+  realistic there. Start the test later (`--start`) instead.
+- **missing_day / long_gap / bad_ohlc / zero_volume** — holes or broken candles; re-run `lab data update`.
+
 ## Before trusting a real run
 
-The cost and tax rates in `config/lab.toml` must be checked against Zerodha's current charges and
-current tax rules, then marked `verified = true` in `[costs]` and `[tax]`. Until then every report
-carries a warning. Dividend yields and ETF expense ratios in the file are approximate too.
+1. Set `interest_tax_rate` in `[tax]` to your own income-tax slab rate including cess (it starts at 31.2%).
+2. Check the cost and tax rates in `config/lab.toml` against Zerodha's current charges and current tax
+   rules, then set `verified = true` in `[costs]` and `[tax]`. Until then every report carries a warning.
+3. Dividend yields and ETF expense ratios in the file are approximate too; check them.
+
+A misspelt key in `config/lab.toml` is refused with an error rather than silently ignored.
