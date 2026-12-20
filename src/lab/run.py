@@ -82,7 +82,7 @@ def run_backtest(spec: RunSpec, cfg: LabConfig, store, holdout_start: date | Non
         raise LabError("The test window has fewer than 2 trading days, so no trade could happen. "
                        "Widen --start/--end.")
     start = window["date"].iloc[0].date()
-    issues = _check_data(data, spec.symbol, inst.kind, cfg, store)
+    issues = _check_data(data, inst, cfg, store)
 
     settings = EngineSettings(cfg.run.capital_inr, cfg.run.cash_rate_annual, inst.expense_drag_annual,
                               inst.dividend_yield_annual, CostModel(cfg.costs), cfg.tax)
@@ -97,12 +97,13 @@ def run_backtest(spec: RunSpec, cfg: LabConfig, store, holdout_start: date | Non
                       [f"{i.date} {i.kind} {i.detail}" for i in issues[:5]])
 
 
-def _check_data(data: pd.DataFrame, symbol: str, kind: str, cfg: LabConfig, store) -> list:
+def _check_data(data: pd.DataFrame, inst, cfg: LabConfig, store) -> list:
     """Validate exactly the candles this run used, so problems reach the report."""
     reference = None
-    if symbol != cfg.data.reference_symbol:
+    if inst.symbol != cfg.data.reference_symbol:
         ref = store.read(cfg.data.reference_symbol)
         if not ref.empty:
             reference = ref[(ref["date"] >= data["date"].iloc[0]) & (ref["date"] <= data["date"].iloc[-1])]
-    return validate(data, has_volume=kind == "etf", jump_threshold=cfg.data.jump_threshold,
-                    reference=reference, max_gap_weekdays=cfg.data.max_gap_weekdays)
+    return validate(data, has_volume=inst.kind == "etf", jump_threshold=cfg.data.jump_threshold,
+                    reference=reference, max_gap_weekdays=cfg.data.max_gap_weekdays,
+                    accepted_jumps=inst.accepted_jumps, stale_open_share=cfg.data.stale_open_share)

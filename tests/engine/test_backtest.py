@@ -128,3 +128,9 @@ def test_gain_still_open_at_the_end_is_taxed_at_the_end():
             ("2024-04-03", 150, 150, 150, 150)]
     r = go(Scripted(default=Decision(1.0)), bars=bars, start=date(2024, 4, 1), tax=simple_tax())
     assert r.trades[-1].exit_reason == "end" and r.tax_paid == approx(100) and r.final_value == approx(1400)
+
+
+@pytest.mark.parametrize("distance", [float("nan"), float("inf"), 0.0, -2.0])
+def test_invalid_stop_distance_is_refused(distance):
+    with pytest.raises(LabError, match="stop distance"):
+        go(Scripted({D1: Decision(1.0, distance)}))

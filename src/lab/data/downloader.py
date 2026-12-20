@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time as clock_time, timedelta
 
 import pandas as pd
 
@@ -12,6 +12,14 @@ from lab.data.candles import check_candles
 from lab.errors import TransientSourceError
 
 _RETRY_SLEEPS = (1.0, 2.0)  # between attempts 1-2 and 2-3
+CANDLE_FINAL_AFTER = clock_time(16, 0)   # IST: market closes 15:30; today's candle is final after this
+
+
+def last_complete_day(now: datetime) -> date:
+    """The latest date whose daily candle is final, so an update never stores a half-formed candle."""
+    from lab.data.kite_session import IST
+    local = now.astimezone(IST)
+    return local.date() if local.time() >= CANDLE_FINAL_AFTER else local.date() - timedelta(days=1)
 
 
 class RateLimiter:
@@ -78,6 +86,15 @@ def _readjusted(current: pd.DataFrame, new: pd.DataFrame, tolerance: float) -> b
     return bool((ratio.abs() > tolerance).any())
 
 
+def _oldest_rows_changed(source, symbol: str, current: pd.DataFrame, data_cfg: DataConfig,
+                         limiter: RateLimiter, sleep) -> bool:
+    """Kite can adjust old prices weeks after a corporate action; re-check the oldest stored rows too."""
+    first = current["date"].iloc[0].date()
+    limiter.wait()
+    oldest = _fetch_with_retry(source, symbol, first, first + timedelta(days=data_cfg.overlap_days), sleep)
+    return _readjusted(current, oldest, data_cfg.readjust_tolerance)
+
+
 def update_symbol(source, store, symbol: str, *, history_start: date, today: date, data_cfg: DataConfig,
                   limiter: RateLimiter, sleep=time.sleep) -> UpdateResult:
     current = store.read(symbol)
@@ -95,7 +112,8 @@ def update_symbol(source, store, symbol: str, *, history_start: date, today: dat
         new = _fetch_with_retry(source, symbol, start, end, sleep)
         if check_overlap and not new.empty:
             check_overlap = False
-            if _readjusted(current, new, data_cfg.readjust_tolerance):
+            if (_readjusted(current, new, data_cfg.readjust_tolerance)
+                    or _oldest_rows_changed(source, symbol, current, data_cfg, limiter, sleep)):
                 # Kite re-adjusted past prices (e.g. a split): throw the old series away and start over.
                 readjusted = True
                 current = current.iloc[0:0]

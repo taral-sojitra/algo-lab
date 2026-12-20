@@ -77,3 +77,21 @@ def test_rate_limiter_spaces_calls():
     lim = RateLimiter(3, clock=lambda: t[0], sleep=sleep)
     lim.wait(); lim.wait(); lim.wait()
     assert slept == pytest.approx([1 / 3, 1 / 3])
+
+
+def test_readjustment_older_than_the_overlap_is_caught(tmp_path):
+    s = Store(tmp_path)
+    old = SERIES[SERIES["date"] <= "2010-06-30"].copy()
+    early = old["date"] < "2008-01-01"
+    old.loc[early, ["open", "high", "low", "close"]] *= 2     # Kite later halved these old prices (a split)
+    s.write("X", old)
+    r = run(FakeSource(SERIES), s)
+    assert r.readjusted and s.read("X").equals(SERIES)
+
+
+def test_today_is_only_fetched_once_the_day_is_final():
+    from datetime import datetime
+    from lab.data.downloader import last_complete_day
+    from lab.data.kite_session import IST
+    assert last_complete_day(datetime(2024, 1, 2, 15, 59, tzinfo=IST)) == date(2024, 1, 1)
+    assert last_complete_day(datetime(2024, 1, 2, 16, 0, tzinfo=IST)) == date(2024, 1, 2)

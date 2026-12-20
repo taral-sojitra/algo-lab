@@ -77,3 +77,13 @@ def test_data_problems_in_the_window_are_reported(tmp_path, store):
     store.write(N50, df)
     o = run_backtest(spec(), CFG, store)
     assert o.data_issues == {"jump": 1} and "2019-06-03" in o.data_issue_examples[0]
+
+
+def test_accepted_market_gap_does_not_raise_a_data_problem(store):
+    import dataclasses
+    df = store.read(N50)
+    df.loc[df["date"] >= "2019-06-03", ["open", "high", "low", "close"]] *= 1.2
+    store.write(N50, df)
+    accepted = tuple(dataclasses.replace(i, accepted_jumps=(date(2019, 6, 3),)) if i.symbol == N50 else i
+                     for i in CFG.instruments)
+    assert run_backtest(spec(), dataclasses.replace(CFG, instruments=accepted), store).data_issues == {}

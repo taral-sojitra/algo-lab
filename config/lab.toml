@@ -17,6 +17,7 @@ readjust_tolerance = 0.005
 jump_threshold = 0.08
 max_gap_weekdays = 4
 reference_symbol = "NSE:NIFTY 50"
+stale_open_share = 0.10             # flag a series if more bars than this open exactly at the previous close
 
 [costs]                             # Zerodha, ETF delivery (index backtests are charged as the ETF)
 verified = false

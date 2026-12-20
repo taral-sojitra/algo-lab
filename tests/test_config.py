@@ -48,3 +48,22 @@ def test_paths(tmp_path, monkeypatch):
     assert p.candles_dir("synthetic") == tmp_path / "data" / "synthetic"
     assert p.trials_db == tmp_path / "runs" / "trials.sqlite"
     assert p.session_file == tmp_path / "s.json"
+
+
+def test_accepted_jumps_are_optional_dates(tmp_path):
+    cfg = load_config(CONFIG)
+    assert cfg.instrument("NSE:NIFTY BANK").accepted_jumps == ()
+    p = tmp_path / "lab.toml"
+    block = '[[instruments]]\nsymbol = "NSE:NIFTY 50"\n'
+    p.write_text(CONFIG.read_text().replace(block, block + "accepted_jumps = [2009-05-18]\n"))
+    assert load_config(p).instrument("NSE:NIFTY 50").accepted_jumps == (date(2009, 5, 18),)
+    p.write_text(CONFIG.read_text().replace(block, block + 'accepted_jumps = ["18 May"]\n'))
+    with pytest.raises(LabError, match="accepted_jumps"):
+        load_config(p)
+
+
+def test_misspelt_key_is_refused(tmp_path):
+    p = tmp_path / "lab.toml"
+    p.write_text(CONFIG.read_text().replace("verified = false", "verifed = true", 1))
+    with pytest.raises(LabError, match=r"costs\.verifed"):
+        load_config(p)
