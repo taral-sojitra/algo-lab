@@ -62,7 +62,7 @@ Synthetic results carry a red banner. They prove the lab works; they say nothing
 
 - **jump** — the price opened more than 8% away from the previous close. That is either a real event
   (an election result, a crash) or a corporate action Kite has not adjusted. Check the date in the news.
-  If it was real, add it to that instrument in `config/lab.toml`, e.g. `accepted_jumps = [2020-03-23]`,
+  If it was real, add the date to that instrument in `config/lab.toml` as `accepted_jumps = [YYYY-MM-DD]`,
   and it stops being reported. The config file's fingerprint is recorded with every run, so this is visible.
 - **stale_opens / flat_bars** — many bars open exactly at the previous close, or have open = high = low = close.
   The opening prices are probably filled in rather than traded, so "fill at the next open" is not
