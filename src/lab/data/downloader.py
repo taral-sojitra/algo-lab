@@ -78,6 +78,15 @@ def _readjusted(current: pd.DataFrame, new: pd.DataFrame, tolerance: float) -> b
     return bool((ratio.abs() > tolerance).any())
 
 
+def _oldest_rows_changed(source, symbol: str, current: pd.DataFrame, data_cfg: DataConfig,
+                         limiter: RateLimiter, sleep) -> bool:
+    """Kite can adjust old prices weeks after a corporate action; re-check the oldest stored rows too."""
+    first = current["date"].iloc[0].date()
+    limiter.wait()
+    oldest = _fetch_with_retry(source, symbol, first, first + timedelta(days=data_cfg.overlap_days), sleep)
+    return _readjusted(current, oldest, data_cfg.readjust_tolerance)
+
+
 def update_symbol(source, store, symbol: str, *, history_start: date, today: date, data_cfg: DataConfig,
                   limiter: RateLimiter, sleep=time.sleep) -> UpdateResult:
     current = store.read(symbol)
@@ -95,7 +104,8 @@ def update_symbol(source, store, symbol: str, *, history_start: date, today: dat
         new = _fetch_with_retry(source, symbol, start, end, sleep)
         if check_overlap and not new.empty:
             check_overlap = False
-            if _readjusted(current, new, data_cfg.readjust_tolerance):
+            if (_readjusted(current, new, data_cfg.readjust_tolerance)
+                    or _oldest_rows_changed(source, symbol, current, data_cfg, limiter, sleep)):
                 # Kite re-adjusted past prices (e.g. a split): throw the old series away and start over.
                 readjusted = True
                 current = current.iloc[0:0]
