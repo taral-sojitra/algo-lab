@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Protocol
 
@@ -39,7 +39,9 @@ class KiteSource:
 
     def fetch(self, symbol: str, start: date, end: date) -> pd.DataFrame:
         token = self.resolve_token(symbol)
-        rows = self._call(lambda: self.client.historical_data(token, start, end, "day"))
+        # Kite documents from/to as "yyyy-mm-dd hh:mm:ss"; the client only formats datetime objects.
+        rows = self._call(lambda: self.client.historical_data(
+            token, datetime.combine(start, time(0, 0, 0)), datetime.combine(end, time(23, 59, 59)), "day"))
         if not rows:
             return empty_candles()
         df = pd.DataFrame(rows)
@@ -61,6 +63,9 @@ class KiteSource:
                 requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             raise TransientSourceError(f"Temporary Kite error: {type(exc).__name__}") from exc
         except kx.KiteException as exc:
+            if getattr(exc, "code", None) == 429 or 500 <= getattr(exc, "code", 0) < 600:
+                # Too many requests, or a server-side failure: worth retrying whatever error type it carries.
+                raise TransientSourceError(f"Temporary Kite error: {type(exc).__name__} (HTTP {exc.code})") from exc
             raise LabError(f"Kite refused the request ({type(exc).__name__}: {exc}). Check that your Kite "
                            "Connect plan includes historical data and that the symbol is right.") from exc
 
