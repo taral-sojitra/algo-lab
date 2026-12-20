@@ -1,0 +1,47 @@
+"""The recorded way to run a backtest: every run lands in the trial register with its report.
+
+Use this (not run_backtest directly) whenever results will inform a decision, so every try is counted.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from lab.config import LabConfig
+from lab.data.store import Store
+from lab.paths import ProjectPaths
+from lab.results.artifacts import load_run, save_run, trial_record_from
+from lab.results.report import build_report
+from lab.results.trials import TrialRegister, code_version, new_run_id
+from lab.run import RunOutcome, RunSpec, run_backtest
+
+
+@dataclass(frozen=True)
+class RecordedRun:
+    outcome: RunOutcome
+    run_id: str
+    run_dir: Path
+    report_path: Path
+    variants: int
+    runs: int
+    unlocks: int
+
+
+def run_and_record(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, now: datetime) -> RecordedRun:
+    register = TrialRegister(paths.trials_db)
+    pinned = register.pin_holdout(cfg.run.holdout_start)
+    holdout_start = min(pinned, cfg.run.holdout_start)      # config can make the hold-out longer, never shorter
+    outcome = run_backtest(spec, cfg, Store(paths.candles_dir(spec.data_source)), holdout_start=holdout_start)
+
+    run_id = new_run_id(now, outcome.strategy_name, outcome.strategy_params, paths.runs_dir)
+    report_path = paths.runs_dir / run_id / "report.html"
+    version = code_version(paths.root)
+    register.record(trial_record_from(outcome, run_id, now, version, cfg.sha256, str(report_path)))
+    variants = register.count_variants(outcome.strategy_name, spec.data_source)
+    runs = register.count_runs(outcome.strategy_name, spec.data_source)
+    unlocks = register.count_unlocks(spec.data_source)
+    run_dir = save_run(outcome, run_id, paths.runs_dir, variants_tried=variants, runs_total=runs,
+                       unlocks=unlocks, code_version=version, cfg=cfg)
+    report_path.write_text(build_report(load_run(run_dir)), encoding="utf-8")
+    return RecordedRun(outcome, run_id, run_dir, report_path, variants, runs, unlocks)
