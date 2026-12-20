@@ -30,6 +30,7 @@ class DataConfig:
     jump_threshold: float
     max_gap_weekdays: int
     reference_symbol: str
+    stale_open_share: float
 
 
 @dataclass(frozen=True)
