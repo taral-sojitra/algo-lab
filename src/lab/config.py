@@ -1,6 +1,7 @@
 """Load config/lab.toml into frozen dataclasses."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import tomllib
 from dataclasses import dataclass
@@ -62,6 +63,7 @@ class InstrumentConfig:
     kind: Literal["index", "etf"]
     expense_drag_annual: float
     dividend_yield_annual: float
+    accepted_jumps: tuple[date, ...] = ()   # real market gaps you have checked; not reported as data problems
 
 
 @dataclass(frozen=True)
@@ -87,11 +89,21 @@ def _section(raw: dict[str, Any], name: str, cls: type, path: Path, prefix: str 
     label = prefix or name
     if not isinstance(table, dict):
         raise LabError(f"config: missing [{label}] section in {path}")
+    unknown = sorted(set(table) - set(cls.__dataclass_fields__))
+    if unknown:
+        raise LabError(f"config: unknown key {label}.{unknown[0]} in {path} (misspelt?)")
     values = {}
     for field in cls.__dataclass_fields__.values():
         if field.name not in table:
+            if field.default is not dataclasses.MISSING:
+                continue
             raise LabError(f"config: missing {label}.{field.name} in {path}")
         values[field.name] = table[field.name]
+    if "accepted_jumps" in values:
+        jumps = values["accepted_jumps"]
+        if not isinstance(jumps, list) or not all(type(d) is date for d in jumps):
+            raise LabError(f"config: {label}.accepted_jumps must be a list of dates like [2009-05-18] in {path}")
+        values["accepted_jumps"] = tuple(jumps)
     return cls(**values)
 
 
@@ -105,6 +117,9 @@ def load_config(path: Path) -> LabConfig:
     except tomllib.TOMLDecodeError as exc:
         raise LabError(f"config: {path} is not valid TOML ({exc})") from exc
 
+    unknown = sorted(set(raw) - {"run", "data", "costs", "tax", "instruments"})
+    if unknown:
+        raise LabError(f"config: unknown section [{unknown[0]}] in {path} (misspelt?)")
     run = _section(raw, "run", RunConfig, path)
     data_cfg = _section(raw, "data", DataConfig, path)
     costs = _section(raw, "costs", CostConfig, path)
