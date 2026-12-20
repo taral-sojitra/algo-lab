@@ -29,7 +29,8 @@ def test_ist_midnight_becomes_same_calendar_date():
     c = FakeClient([ROW])
     df = KiteSource(c).fetch("NSE:NIFTY 50", date(2024, 1, 1), date(2024, 1, 5))
     assert df["date"].iloc[0] == pd.Timestamp("2024-01-02")
-    assert c.calls == [(256265, date(2024, 1, 1), date(2024, 1, 5), "day")]
+    # the documented format is "yyyy-mm-dd hh:mm:ss": pass full datetimes so the client formats them
+    assert c.calls == [(256265, datetime(2024, 1, 1, 0, 0, 0), datetime(2024, 1, 5, 23, 59, 59), "day")]
 
 
 def test_empty_response_and_unknown_symbol():
@@ -58,3 +59,11 @@ def test_other_kite_refusals_become_plain_errors():
     with pytest.raises(LabError, match="PermissionException") as info:
         KiteSource(FakeClient(exc=exc)).fetch("NSE:NIFTY 50", date(2024, 1, 1), date(2024, 1, 5))
     assert not isinstance(info.value, (SessionExpiredError, TransientSourceError))
+
+
+@pytest.mark.parametrize("exc", [kx.GeneralException("Too many requests", code=429),
+                                 kx.GeneralException("Bad gateway", code=502),
+                                 kx.InputException("Service unavailable", code=503)])
+def test_rate_limit_and_server_errors_are_retried(exc):
+    with pytest.raises(TransientSourceError):
+        KiteSource(FakeClient(exc=exc)).fetch("NSE:NIFTY 50", date(2024, 1, 1), date(2024, 1, 5))
