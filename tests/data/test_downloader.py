@@ -87,3 +87,11 @@ def test_readjustment_older_than_the_overlap_is_caught(tmp_path):
     s.write("X", old)
     r = run(FakeSource(SERIES), s)
     assert r.readjusted and s.read("X").equals(SERIES)
+
+
+def test_today_is_only_fetched_once_the_day_is_final():
+    from datetime import datetime
+    from lab.data.downloader import last_complete_day
+    from lab.data.kite_session import IST
+    assert last_complete_day(datetime(2024, 1, 2, 15, 59, tzinfo=IST)) == date(2024, 1, 1)
+    assert last_complete_day(datetime(2024, 1, 2, 16, 0, tzinfo=IST)) == date(2024, 1, 2)

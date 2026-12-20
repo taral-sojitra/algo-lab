@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time as clock_time, timedelta
 
 import pandas as pd
 
@@ -12,6 +12,14 @@ from lab.data.candles import check_candles
 from lab.errors import TransientSourceError
 
 _RETRY_SLEEPS = (1.0, 2.0)  # between attempts 1-2 and 2-3
+CANDLE_FINAL_AFTER = clock_time(16, 0)   # IST: market closes 15:30; today's candle is final after this
+
+
+def last_complete_day(now: datetime) -> date:
+    """The latest date whose daily candle is final, so an update never stores a half-formed candle."""
+    from lab.data.kite_session import IST
+    local = now.astimezone(IST)
+    return local.date() if local.time() >= CANDLE_FINAL_AFTER else local.date() - timedelta(days=1)
 
 
 class RateLimiter:

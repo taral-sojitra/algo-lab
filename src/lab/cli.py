@@ -67,14 +67,14 @@ def login() -> None:
 def data_update(symbol: Annotated[Optional[str], typer.Option(help="Only this symbol")] = None) -> None:
     """Download or update daily candles from Kite into data/kite, then check them."""
     with _user_errors():
-        from lab.data.downloader import RateLimiter, update_all
+        from lab.data.downloader import RateLimiter, last_complete_day, update_all
         from lab.data.kite_source import KiteSource, make_kite_client
         from lab.data.store import Store
         paths, cfg = _setup()
         now = _now_ist()
         client = make_kite_client(os.environ, paths.session_file, now)
         store = Store(paths.candles_dir("kite"))
-        results = update_all(KiteSource(client), store, cfg, now.date(),
+        results = update_all(KiteSource(client), store, cfg, last_complete_day(now),
                              RateLimiter(cfg.data.requests_per_second), [symbol] if symbol else None)
         for r in results:
             note = "  (re-downloaded after a price adjustment)" if r.readjusted else ""
