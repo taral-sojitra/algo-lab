@@ -126,10 +126,24 @@ def _checks_section(checks: dict) -> str:
             f"Worst fall to plan for (95% of {checks['reshuffles']:,} resampled histories stay above it): "
             f"strategy {pct(fs)}, buy and hold {pct(fb)}.")
     verdict = checks["verdict"]
+    total = checks.get("variants_total")
+    bar = (f" The random-timing bar counted {total} variant{'' if total == 1 else 's'} of all strategies tried "
+           "on this data." if total else "")
     return (f"<h2>Robustness checks: {esc(verdict)}</h2>"
-            "<p>PASS needs every check to pass. The random-timing bar rises with every variant tried.</p>"
+            f"<p>PASS needs every check to pass. The random-timing bar rises with every variant tried.{esc(bar)}</p>"
             f"<table><tr><th>#</th><th>Check</th><th>Result</th><th>Detail</th></tr>{rows}</table>"
             f"<p>{esc(fall)}</p>")
+
+
+def _screen_section(screen: dict) -> str:
+    esc = html.escape
+    rows = "".join(f"<tr><td>{c['number']}</td><td>{esc(c['name'])}</td>"
+                   f"<td>{'PASS' if c['passed'] else 'FAIL'}</td><td style='text-align:left'>{esc(c['detail'])}</td></tr>"
+                   for c in screen["results"])
+    result = "survived" if screen.get("survived") else "out"
+    return (f"<h2>Screen checks: {result}</h2>"
+            "<p>`lab screen` runs every check except random timing. Survivors go on to the full `lab check`.</p>"
+            f"<table><tr><th>#</th><th>Check</th><th>Result</th><th>Detail</th></tr>{rows}</table>")
 
 
 def build_report(stored: StoredRun) -> str:
@@ -174,6 +188,8 @@ def build_report(stored: StoredRun) -> str:
 
     if stored.checks:
         parts.append(_checks_section(stored.checks))
+    if stored.screen:
+        parts.append(_screen_section(stored.screen))
 
     parts.append("<h2>Charts</h2>" + _charts(stored.equity))
 

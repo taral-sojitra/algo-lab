@@ -226,8 +226,52 @@ def check(
         typer.echo(f"Checks for {outcome.strategy_name} ({settings}) on {symbol}, {outcome.start} to {outcome.end}")
         for line in scorecard_lines(rec.checks):
             typer.echo(line)
+        typer.echo(f"Random-timing bar counts {run.variants_total} variant{'' if run.variants_total == 1 else 's'} "
+                   "of all strategies tried")
         typer.echo(variants_line(outcome.strategy_name, run.variants, run.runs, run.unlocks))
         typer.echo(f"Report: {run.report_path}")
+
+
+@app.command()
+def screen(
+    symbol: Annotated[str, typer.Option(help="Symbol from config/lab.toml")] = "NSE:NIFTY 50",
+    start: DateOpt = None,
+    end: DateOpt = None,
+    synthetic: Annotated[bool, typer.Option(help="Use data/synthetic instead of real Kite data")] = False,
+) -> None:
+    """Screen strategy batch 1 at its registered settings with every check except random timing."""
+    with _user_errors():
+        from lab.checks.screen import screen as run_screen
+        from lab.strategy.registry import BATCH_1, BATCH_1_START
+        paths, cfg = _setup()
+        first_day = start.date() if start else BATCH_1_START
+        source = "synthetic" if synthetic else "kite"
+        if synthetic:
+            typer.echo("SYNTHETIC DATA - not market prices")
+        typer.echo(f"Screening {len(BATCH_1)} strategies on {symbol}; each counts as one try. "
+                   "This takes several minutes.")
+        rows = run_screen(BATCH_1, symbol, source, first_day, end.date() if end else None,
+                          cfg, paths, datetime.now(), progress=typer.echo)
+        typer.echo("")
+        done = next((r for r in rows if r.start), None)
+        if done:
+            typer.echo(f"Window: {done.start} to {done.end} on {symbol}")
+        typer.echo(f"{'Strategy':16}{'1':>6}{'3':>6}{'4':>6}{'5':>6}{'6':>6}  Result")
+        for row in rows:
+            if row.error:
+                typer.echo(f"{row.strategy:16}  could not run: {row.error}")
+                continue
+            marks = "".join(f"{'PASS' if c.passed else 'FAIL':>6}" for c in row.results)
+            typer.echo(f"{row.strategy:16}{marks}  {'SURVIVES' if row.survived else 'out'}")
+        typer.echo("Checks: 1 beats buy-and-hold, 3 costs doubled, 4 nearby settings, 5 both halves, 6 other indexes")
+        survivors = [r.strategy for r in rows if r.survived]
+        typer.echo(f"Survivors: {', '.join(survivors) if survivors else 'none'}")
+        if survivors:
+            typer.echo("Next, run the full check on each survivor:")
+            for name in survivors:
+                sym = "" if symbol == "NSE:NIFTY 50" else f' --symbol "{symbol}"'
+                typer.echo(f"  lab check {name}{sym} --start {first_day}")
+        typer.echo("Each run's report page shows the details of its checks: see `lab trials` for run ids.")
 
 
 @app.command()

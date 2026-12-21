@@ -43,6 +43,7 @@ class CheckReport:
     planned_fall_strategy: float | None
     planned_fall_benchmark: float | None
     reshuffles: int
+    variants_total: int = 0      # the variant count the random-timing bar used
 
     @property
     def verdict(self) -> str:
@@ -56,7 +57,8 @@ class CheckReport:
         return {"verdict": self.verdict, "failed": self.failed,
                 "results": [dataclasses.asdict(c) for c in self.results],
                 "planned_fall_strategy": self.planned_fall_strategy,
-                "planned_fall_benchmark": self.planned_fall_benchmark, "reshuffles": self.reshuffles}
+                "planned_fall_benchmark": self.planned_fall_benchmark, "reshuffles": self.reshuffles,
+                "variants_total": self.variants_total}
 
 
 def edge(o: RunOutcome) -> float | None:
@@ -105,6 +107,18 @@ def split_halves(dates: list[date]) -> tuple[tuple[date, date], tuple[date, date
     mid = len(dates) // 2
     first = dates[:mid] or dates[:1]
     return (first[0], first[-1]), (dates[mid], dates[-1])
+
+
+FLAT_SHARE_LIMIT = 0.10      # above this share of one-price days, an index has no usable daily highs and lows
+
+
+def flat_share(data: pd.DataFrame, start: date, end: date) -> float:
+    """Share of days in [start, end] with open = high = low = close (one price a day)."""
+    w = data[(data["date"] >= pd.Timestamp(start)) & (data["date"] <= pd.Timestamp(end))]
+    if w.empty:
+        return 0.0
+    flat = (w["open"] == w["high"]) & (w["high"] == w["low"]) & (w["low"] == w["close"])
+    return float(flat.mean())
 
 
 def other_indexes(cfg: LabConfig, symbol: str) -> list[InstrumentConfig]:
@@ -196,8 +210,9 @@ def check_other_indexes(main: RunOutcome, cfg: LabConfig, store, holdout_start: 
     others = other_indexes(cfg, main.spec.symbol)
     if not others:
         return _result(6, False, "no other index has test_from set in config/lab.toml")
-    warm = get_strategy(main.strategy_name, main.strategy_params).warmup_bars
-    items, wins = [], 0
+    strategy = get_strategy(main.strategy_name, main.strategy_params)
+    warm, needs_range = strategy.warmup_bars, getattr(strategy, "uses_range", False)
+    items, wins, usable = [], 0, len(others)
     for inst in others:
         data = store.read(inst.symbol)
         if data.empty:
@@ -205,12 +220,18 @@ def check_other_indexes(main: RunOutcome, cfg: LabConfig, store, holdout_start: 
             continue
         earliest = _earliest(data, warm)
         start = max(inst.test_from, earliest) if earliest else inst.test_from
+        if needs_range and flat_share(data, start, main.end) > FLAT_SHARE_LIMIT:
+            items.append(f"{inst.symbol} one price a day")
+            usable -= 1
+            continue
         o, err = _run(dataclasses.replace(main.spec, symbol=inst.symbol, start=start, end=main.end),
                       cfg, store, holdout_start)
         e = edge(o) if o else None
         wins += _ok(e)
         items.append(f"{inst.symbol} {err}" if err else f"{inst.symbol} {_points(e)}")
-    return _result(6, wins > len(others) / 2, f"edge on {wins} of {len(others)} ({', '.join(items)})")
+    if usable == 0:
+        return _result(6, False, f"no other index has real daily highs and lows ({', '.join(items)})")
+    return _result(6, wins > usable / 2, f"edge on {wins} of {usable} ({', '.join(items)})")
 
 
 def run_checks(main: RunOutcome, cfg: LabConfig, store, holdout_start: date, variants: int,
@@ -226,7 +247,7 @@ def run_checks(main: RunOutcome, cfg: LabConfig, store, holdout_start: date, var
     )
     falls = [planned_worst_fall(r.equity.set_index("date")["equity"], c.block_months, c.reshuffles,
                                 np.random.default_rng(c.seed)) for r in (main.strategy, main.benchmark)]
-    return CheckReport(results, falls[0], falls[1], c.reshuffles)
+    return CheckReport(results, falls[0], falls[1], c.reshuffles, variants)
 
 
 def scorecard_lines(report: CheckReport) -> list[str]:

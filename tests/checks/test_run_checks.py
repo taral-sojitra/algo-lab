@@ -98,3 +98,20 @@ def test_too_little_room_fails_random_timing(cfg, store, main, monkeypatch):
     monkeypatch.setattr("lab.checks.run_checks.holding_periods", lambda trades, dates: [len(dates) - 2])
     c = check_random_timing(main, cfg, store, 1, np.random.default_rng(7), lambda _: None)
     assert not c.passed and "too little room" in c.detail
+
+
+def test_range_strategies_skip_indexes_with_one_price_a_day(cfg, store, tmp_path):
+    from lab.checks.run_checks import flat_share
+    flat = store.read("NSE:NIFTY BANK").copy()
+    flat[["open", "high", "low"]] = flat[["close"]].to_numpy().repeat(3, axis=1)
+    s2 = Store(tmp_path / "flat")
+    s2.write("NSE:NIFTY 50", store.read("NSE:NIFTY 50"))
+    s2.write("NSE:NIFTY BANK", flat)
+    s2.write("NSE:NIFTY NEXT 50", flat)
+    assert flat_share(flat, date(2017, 1, 2), date(2022, 12, 30)) == 1.0
+    assert flat_share(store.read("NSE:NIFTY BANK"), date(2017, 1, 2), date(2022, 12, 30)) < 0.1
+    spec = RunSpec("ibs", {}, "NSE:NIFTY 50", "synthetic", start=date(2017, 1, 2))
+    c = check_other_indexes(run_backtest(spec, cfg, s2), cfg, s2, date(2023, 1, 1))
+    assert not c.passed and "no other index has real daily highs and lows" in c.detail and "one price a day" in c.detail
+    trend = run_backtest(RunSpec("trend_filter", {}, "NSE:NIFTY 50", "synthetic", start=date(2017, 1, 2)), cfg, s2)
+    assert "one price a day" not in check_other_indexes(trend, cfg, s2, date(2023, 1, 1)).detail

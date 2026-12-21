@@ -116,6 +116,31 @@ seed = 7                # same inputs, same scorecard
 base_share = 0.95
 ```
 
+## Strategy batch 1 and `lab screen`
+
+Fifteen well-known strategies were written down with fixed settings on 21 December 2026, before any of them
+was run on real data (docs/superpowers/specs/2026-12-21-strategy-batch-1-design.md). Don't change their
+settings: a changed setting is a new try, and every try raises the bar for all strategies.
+
+| Family | Strategies |
+| --- | --- |
+| Trend | `sma_cross` (50/200-day averages), `tsmom` (12-month momentum), `macd` |
+| Mean reversion | `rsi2`, `bollinger`, `ibs`, `down_days`, `new_low` |
+| Calendar | `turn_of_month`, `sell_in_may` |
+| Candlesticks (hold 10 days) | `engulfing`, `hammer`, `morning_star`, `three_soldiers`, `inside_bar` |
+
+```bash
+lab screen                           # all 15 through checks 1, 3, 4, 5 and 6, from 2005-01-03 (several minutes)
+lab check <survivor> --start 2005-01-03
+```
+
+`lab screen` prints one row per strategy and the survivors. Only survivors get the full `lab check`,
+whose random-timing bar now counts every variant of every strategy tried (about 99.7% after this batch,
+so expect 15-30 minutes per check). Candlestick and IBS strategies need real daily highs and lows, so
+for them check 6 skips any index with more than 10% one-price days (NIFTY200MOMENTM30 before 2020).
+If two or more strategies pass the full check, one combination is allowed: hold when at least half of
+them would hold. Nothing else gets combined.
+
 ## When the data checks complain
 
 `lab data validate` and every report list problems in the prices a run used:

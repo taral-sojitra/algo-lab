@@ -49,3 +49,13 @@ def test_run_id_format_and_collision(tmp_path):
 
 def test_code_version_outside_git(tmp_path):
     assert code_version(tmp_path) == "unknown"
+
+
+def test_count_all_variants_spans_strategies(tmp_path):
+    reg = TrialRegister(tmp_path / "t.sqlite")
+    reg.record(rec("r1", {"sma_days": 200}))
+    reg.record(rec("r2", {"sma_days": 150}))
+    reg.record(rec("r3", {}, strategy="breakout"))
+    reg.record(rec("r4", {"sma_days": 200}))
+    assert reg.count_all_variants("synthetic") == 3 and reg.count_variants("trend_filter", "synthetic") == 2
+    assert reg.count_all_variants("kite") == 0

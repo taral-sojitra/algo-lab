@@ -65,3 +65,14 @@ def test_check_refuses_to_open_the_holdout(tmp_path):
         check_and_record(RunSpec("trend_filter", {}, "NSE:NIFTY 50", "synthetic", unlock_holdout=True,
                                  unlock_reason="checking everything"), cfg, paths, datetime(2026, 12, 21, 10))
     assert TrialRegister(paths.trials_db).list_runs() == []
+
+
+def test_check_bar_counts_all_strategies(tmp_path):
+    from lab.record import check_and_record
+    paths, cfg = small_project(tmp_path)
+    run_and_record(RunSpec("breakout", {}, "NSE:NIFTY 50", "synthetic", start=date(2017, 1, 2)), cfg, paths,
+                   datetime(2026, 12, 21, 9))
+    r = check_and_record(RunSpec("trend_filter", {}, "NSE:NIFTY 50", "synthetic", start=date(2017, 1, 2)),
+                         cfg, paths, datetime(2026, 12, 21, 10))
+    assert r.recorded.variants == 1 and r.recorded.variants_total == 2
+    assert "needs 75%" in r.checks.results[1].detail and r.checks.variants_total == 2    # base 0.5, 2 variants
