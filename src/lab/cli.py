@@ -226,6 +226,8 @@ def check(
         typer.echo(f"Checks for {outcome.strategy_name} ({settings}) on {symbol}, {outcome.start} to {outcome.end}")
         for line in scorecard_lines(rec.checks):
             typer.echo(line)
+        typer.echo(f"Random-timing bar counts {run.variants_total} variant{'' if run.variants_total == 1 else 's'} "
+                   "of all strategies tried")
         typer.echo(variants_line(outcome.strategy_name, run.variants, run.runs, run.unlocks))
         typer.echo(f"Report: {run.report_path}")
 

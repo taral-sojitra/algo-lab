@@ -30,6 +30,7 @@ class RecordedRun:
     variants: int
     runs: int
     unlocks: int
+    variants_total: int = 0      # distinct variants of every strategy on this data source
 
 
 def run_and_record(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, now: datetime) -> RecordedRun:
@@ -45,10 +46,11 @@ def run_and_record(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, now: date
     variants = register.count_variants(outcome.strategy_name, spec.data_source)
     runs = register.count_runs(outcome.strategy_name, spec.data_source)
     unlocks = register.count_unlocks(spec.data_source)
+    variants_total = register.count_all_variants(spec.data_source)
     run_dir = save_run(outcome, run_id, paths.runs_dir, variants_tried=variants, runs_total=runs,
                        unlocks=unlocks, code_version=version, cfg=cfg)
     report_path.write_text(build_report(load_run(run_dir)), encoding="utf-8")
-    return RecordedRun(outcome, run_id, run_dir, report_path, variants, runs, unlocks)
+    return RecordedRun(outcome, run_id, run_dir, report_path, variants, runs, unlocks, variants_total)
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ def check_and_record(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, now: da
         raise LabError("lab check never opens the hold-out. Use `lab backtest --unlock-holdout` for that, once.")
     rec = run_and_record(spec, cfg, paths, now)
     checks = run_checks(rec.outcome, cfg, Store(paths.candles_dir(spec.data_source)), rec.outcome.holdout_start,
-                        rec.variants, progress)
+                        rec.variants_total, progress)
     (rec.run_dir / "checks.json").write_text(json.dumps(checks.to_dict(), indent=2))
     rec.report_path.write_text(build_report(load_run(rec.run_dir)), encoding="utf-8")
     return RecordedCheck(rec, checks)

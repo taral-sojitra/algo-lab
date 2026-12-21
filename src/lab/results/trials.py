@@ -112,6 +112,10 @@ class TrialRegister:
         return self._count("SELECT COUNT(DISTINCT variant_key) FROM runs WHERE strategy = ? AND data_source = ?",
                            strategy, data_source)
 
+    def count_all_variants(self, data_source: str) -> int:
+        """Distinct settings of every strategy ever tried on this data: the lab-wide count of tries."""
+        return self._count("SELECT COUNT(DISTINCT variant_key) FROM runs WHERE data_source = ?", data_source)
+
     def count_runs(self, strategy: str, data_source: str) -> int:
         return self._count("SELECT COUNT(*) FROM runs WHERE strategy = ? AND data_source = ?", strategy, data_source)
 

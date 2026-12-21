@@ -43,6 +43,7 @@ class CheckReport:
     planned_fall_strategy: float | None
     planned_fall_benchmark: float | None
     reshuffles: int
+    variants_total: int = 0      # the variant count the random-timing bar used
 
     @property
     def verdict(self) -> str:
@@ -56,7 +57,8 @@ class CheckReport:
         return {"verdict": self.verdict, "failed": self.failed,
                 "results": [dataclasses.asdict(c) for c in self.results],
                 "planned_fall_strategy": self.planned_fall_strategy,
-                "planned_fall_benchmark": self.planned_fall_benchmark, "reshuffles": self.reshuffles}
+                "planned_fall_benchmark": self.planned_fall_benchmark, "reshuffles": self.reshuffles,
+                "variants_total": self.variants_total}
 
 
 def edge(o: RunOutcome) -> float | None:
@@ -226,7 +228,7 @@ def run_checks(main: RunOutcome, cfg: LabConfig, store, holdout_start: date, var
     )
     falls = [planned_worst_fall(r.equity.set_index("date")["equity"], c.block_months, c.reshuffles,
                                 np.random.default_rng(c.seed)) for r in (main.strategy, main.benchmark)]
-    return CheckReport(results, falls[0], falls[1], c.reshuffles)
+    return CheckReport(results, falls[0], falls[1], c.reshuffles, variants)
 
 
 def scorecard_lines(report: CheckReport) -> list[str]:
