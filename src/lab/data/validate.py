@@ -14,7 +14,7 @@ from lab.config import LabConfig
 IssueKind = Literal["bad_ohlc", "jump", "zero_volume", "missing_day", "long_gap", "stale_opens", "flat_bars"]
 _KIND_ORDER = {k: i for i, k in enumerate(["bad_ohlc", "jump", "zero_volume", "missing_day", "long_gap",
                                             "stale_opens", "flat_bars"])}
-_SERIES_KINDS = {"stale_opens", "flat_bars"}   # whole-series warnings, dated at their first occurrence
+_SERIES_KINDS = {"stale_opens", "flat_bars"}   # whole-year warnings, dated at their first occurrence
 
 
 @dataclass(frozen=True)
@@ -64,16 +64,26 @@ def validate(df: pd.DataFrame, *, has_volume: bool, jump_threshold: float,
                 issues.append(Issue("long_gap", days[i], f"{gap} weekdays without data before this date"))
 
     if stale_open_share is not None and len(df) > 1:
-        stale = np.flatnonzero(np.isclose(o[1:], c[:-1], rtol=0.0, atol=1e-9)) + 1
-        if len(stale) / (len(df) - 1) > stale_open_share:
-            issues.append(Issue("stale_opens", days[stale[0]],
-                                f"{len(stale)} of {len(df) - 1} bars open exactly at the previous close "
-                                f"({len(stale) / (len(df) - 1):.0%}); next-open fills may not be realistic"))
-        flat = np.flatnonzero((o == h) & (h == l) & (l == c))
-        if len(flat) / len(df) > stale_open_share:
-            issues.append(Issue("flat_bars", days[flat[0]],
-                                f"{len(flat)} of {len(df)} bars have open = high = low = close "
-                                f"({len(flat) / len(df):.0%}); the prices may be filled in, not traded"))
+        # Checked year by year: a run of filled-in early years must not hide behind good later ones.
+        years = np.array([d.year for d in days])
+        stale = np.zeros(len(df), dtype=bool)
+        stale[1:] = np.isclose(o[1:], c[:-1], rtol=0.0, atol=1e-9)
+        flat = (o == h) & (h == l) & (l == c)
+        for year in np.unique(years):
+            in_year = np.flatnonzero(years == year)
+            transitions = in_year[in_year > 0]
+            n_stale = int(stale[transitions].sum())
+            if len(transitions) and n_stale / len(transitions) > stale_open_share:
+                first = transitions[stale[transitions]][0]
+                issues.append(Issue("stale_opens", days[first],
+                                    f"{n_stale} of {len(transitions)} bars in {year} open exactly at the previous "
+                                    f"close ({n_stale / len(transitions):.0%}); next-open fills may not be realistic"))
+            n_flat = int(flat[in_year].sum())
+            if n_flat / len(in_year) > stale_open_share:
+                first = in_year[flat[in_year]][0]
+                issues.append(Issue("flat_bars", days[first],
+                                    f"{n_flat} of {len(in_year)} bars in {year} have open = high = low = close "
+                                    f"({n_flat / len(in_year):.0%}); the prices may be filled in, not traded"))
 
     issues = [i for i in issues if i.kind in _SERIES_KINDS or i.date not in accepted_dates]
     return sorted(issues, key=lambda x: (x.date, _KIND_ORDER[x.kind]))

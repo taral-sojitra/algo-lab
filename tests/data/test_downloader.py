@@ -95,3 +95,32 @@ def test_today_is_only_fetched_once_the_day_is_final():
     from lab.data.kite_session import IST
     assert last_complete_day(datetime(2024, 1, 2, 15, 59, tzinfo=IST)) == date(2024, 1, 1)
     assert last_complete_day(datetime(2024, 1, 2, 16, 0, tzinfo=IST)) == date(2024, 1, 2)
+
+
+class _Picky(FakeSource):
+    def __init__(self, series, bad_symbol, exc):
+        super().__init__(series)
+        self.bad_symbol, self.exc = bad_symbol, exc
+
+    def fetch(self, symbol, start, end):
+        if symbol == self.bad_symbol:
+            raise self.exc
+        return super().fetch(symbol, start, end)
+
+
+def test_one_symbol_failing_does_not_stop_the_others(tmp_path):
+    from lab.data.downloader import update_all
+    from lab.errors import LabError
+    cfg = load_config(CONFIG)
+    src = _Picky(SERIES, "NSE:NIFTY BANK", LabError("Kite has no instrument NSE:NIFTY BANK"))
+    results = {r.symbol: r for r in update_all(src, Store(tmp_path), cfg, date(2010, 12, 31), NOOP)}
+    assert "no instrument" in results["NSE:NIFTY BANK"].error
+    assert results["NSE:NIFTY NEXT 50"].error is None and results["NSE:NIFTY NEXT 50"].rows_added > 0
+
+
+def test_an_expired_session_stops_the_whole_update(tmp_path):
+    from lab.data.downloader import update_all
+    cfg = load_config(CONFIG)
+    src = _Picky(SERIES, "NSE:NIFTYBEES", SessionExpiredError("run `lab login`"))
+    with pytest.raises(SessionExpiredError):
+        update_all(src, Store(tmp_path), cfg, date(2010, 12, 31), NOOP)
