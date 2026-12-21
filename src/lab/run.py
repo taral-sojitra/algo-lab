@@ -8,7 +8,7 @@ from typing import Literal
 
 import pandas as pd
 
-from lab.config import LabConfig
+from lab.config import CostConfig, InstrumentConfig, LabConfig
 from lab.data.validate import validate
 from lab.engine.backtest import EngineResult, EngineSettings, run_engine
 from lab.engine.costs import CostModel
@@ -55,6 +55,12 @@ def _dividend_method(yield_annual: float) -> str:
             "while invested (approximates a total-return index)")
 
 
+def engine_settings(cfg: LabConfig, inst: InstrumentConfig, costs: CostConfig | None = None) -> EngineSettings:
+    """The engine settings every run of this instrument uses; `costs` overrides cfg.costs."""
+    return EngineSettings(cfg.run.capital_inr, cfg.run.cash_rate_annual, inst.expense_drag_annual,
+                          inst.dividend_yield_annual, CostModel(costs or cfg.costs), cfg.tax)
+
+
 def run_backtest(spec: RunSpec, cfg: LabConfig, store, holdout_start: date | None = None) -> RunOutcome:
     """holdout_start overrides the config value (lab.record passes the pinned one)."""
     holdout_start = holdout_start or cfg.run.holdout_start
@@ -86,8 +92,7 @@ def run_backtest(spec: RunSpec, cfg: LabConfig, store, holdout_start: date | Non
     first_used = max(0, int(window.index[0]) - warm + 1)
     issues = _check_data(data.iloc[first_used:].reset_index(drop=True), inst, cfg, store)
 
-    settings = EngineSettings(cfg.run.capital_inr, cfg.run.cash_rate_annual, inst.expense_drag_annual,
-                              inst.dividend_yield_annual, CostModel(cfg.costs), cfg.tax)
+    settings = engine_settings(cfg, inst)
     strat_result = run_engine(data, strategy, start, settings)
     bench_result = run_engine(data, BuyAndHold(), start, settings)
     strat_metrics = compute_metrics(strat_result, cfg.run.capital_inr)

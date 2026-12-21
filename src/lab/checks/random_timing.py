@@ -48,9 +48,13 @@ def random_schedules(n_bars: int, periods: list[int], count: int,
     return out
 
 
-def schedule_strategy(schedule: list[tuple[int, int]], window_dates: list[date]) -> ScheduleStrategy:
-    """Invested decisions on bars entry-1 .. exit-2, so fills happen at the opens of entry and exit."""
-    days = set()
+def schedule_strategy(schedule: list[tuple[int, int]], window_dates: list[date],
+                      first_row: int | None = None) -> ScheduleStrategy:
+    """Invested decisions on bars entry-1 .. exit-2, so fills happen at the opens of entry and exit.
+    first_row: the candle-frame row of window_dates[0]; when given, decisions look up rows (faster)."""
+    bars: set[int] = set()
     for entry, exit_ in schedule:
-        days.update(window_dates[entry - 1:exit_ - 1])
-    return ScheduleStrategy(frozenset(days))
+        bars.update(range(entry - 1, exit_ - 1))
+    days = frozenset(window_dates[b] for b in bars)
+    rows = frozenset(first_row + b for b in bars) if first_row is not None else None
+    return ScheduleStrategy(days, rows)

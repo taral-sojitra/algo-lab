@@ -39,3 +39,13 @@ def test_replayed_schedule_fills_on_the_planned_bars():
     result = run_engine(data, schedule_strategy([(10, 30), (50, 51)], dates), dates[0], settings)
     assert [(t.entry_date, t.exit_date) for t in result.trades] == [(dates[10], dates[30]), (dates[50], dates[51])]
     assert holding_periods(result.trades, dates) == [20, 1]
+
+
+def test_row_lookup_gives_the_same_trades_as_date_lookup():
+    data = make_synthetic(date(2020, 1, 1), date(2021, 12, 31), seed=3)
+    dates = [d.date() for d in data["date"]][250:]
+    settings = EngineSettings(1_000_000, 0.0, 0.0, 0.0, CostModel(zero_costs()))
+    sched = [(10, 30), (50, 51), (100, len(dates) - 1)]
+    by_date = run_engine(data, schedule_strategy(sched, dates), dates[0], settings)
+    by_row = run_engine(data, schedule_strategy(sched, dates, first_row=250), dates[0], settings)
+    assert by_row.trades == by_date.trades and by_row.final_value == by_date.final_value
