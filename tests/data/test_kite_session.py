@@ -1,5 +1,6 @@
 from datetime import datetime
 import json
+import os
 import stat
 import pytest
 from lab.data.kite_session import IST, parse_request_token, save_session, load_session, login
@@ -21,7 +22,8 @@ def test_parse_request_token():
 def test_token_valid_until_next_6am_ist(tmp_path):
     p = tmp_path / "s.json"
     save_session(p, "tok", at(2, 9))
-    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+    if os.name == "posix":                      # Windows has no Unix permission bits; the profile folder's ACLs apply
+        assert stat.S_IMODE(p.stat().st_mode) == 0o600
     assert load_session(p, at(3, 5, 59)) == "tok"
     assert load_session(p, at(3, 6)) is None
     save_session(p, "tok", at(2, 3))

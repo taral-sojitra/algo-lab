@@ -6,11 +6,22 @@ It never places orders. Design: `docs/2026-12-19-research-lab-design.md`.
 
 ## Setup
 
+macOS / Linux:
+
 ```bash
 python3.12 -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate — do this in every new terminal
+source .venv/bin/activate   # do this in every new terminal
 pip install -e ".[dev]"
 pytest -q                   # everything runs offline
+```
+
+Windows (Command Prompt; Python 3.12 or newer from python.org, with the `py` launcher):
+
+```bat
+py -3.12 -m venv .venv
+.venv\Scripts\activate       :: do this in every new terminal (PowerShell: .venv\Scripts\Activate.ps1)
+pip install -e ".[dev]"
+pytest -q
 ```
 
 The `lab` command only exists while the virtual environment is active (or call `.venv/bin/lab`).
@@ -19,9 +30,11 @@ Real data needs a Kite Connect **Connect** plan (₹500 a month). Put your keys 
 variables — never paste them into chats, emails or code, and never commit them:
 
 ```bash
-export KITE_API_KEY=...
+export KITE_API_KEY=...          # macOS / Linux, e.g. in ~/.zshrc
 export KITE_API_SECRET=...
 ```
+
+On Windows run `setx KITE_API_KEY "..."` and `setx KITE_API_SECRET "..."`, then open a new terminal.
 
 ## Daily use
 
