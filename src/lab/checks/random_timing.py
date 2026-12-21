@@ -20,6 +20,18 @@ def runs_needed(random_runs: int, required: float) -> int:
     return max(random_runs, math.ceil(round(20 / (1 - required), 9)))
 
 
+def beats_required(wins: int, count: int, required: float) -> bool:
+    """Counts, not float shares, so a result exactly on the bar passes."""
+    return wins >= math.ceil(required * count - 1e-9)
+
+
+def placements(n_bars: int, periods: list[int]) -> int:
+    """How many different ways the trades (in a fixed order) fit in the window; 0 when they cannot."""
+    k = len(periods)
+    slack = (n_bars - 2) - sum(periods) - (k - 1)
+    return math.comb(slack + k, k) if k and slack >= 0 else 0
+
+
 def holding_periods(trades: list[Trade], window_dates: list[date]) -> list[int]:
     """Bars from entry fill to exit fill, at least 1 (a stop on the entry day counts as 1)."""
     index = {d: i for i, d in enumerate(window_dates)}

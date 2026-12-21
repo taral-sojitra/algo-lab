@@ -6,6 +6,7 @@ in percentage points. Every window ends before the hold-out; nothing here can op
 from __future__ import annotations
 
 import dataclasses
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -15,8 +16,8 @@ import pandas as pd
 
 from lab.checks.drawdown import planned_worst_fall
 from lab.checks.neighbours import neighbour_params
-from lab.checks.random_timing import (holding_periods, random_schedules, required_share, runs_needed,
-                                      schedule_strategy)
+from lab.checks.random_timing import (beats_required, holding_periods, placements, random_schedules,
+                                      required_share, runs_needed, schedule_strategy)
 from lab.config import CostConfig, InstrumentConfig, LabConfig
 from lab.engine.backtest import run_engine
 from lab.errors import LabError
@@ -123,20 +124,27 @@ def check_random_timing(main: RunOutcome, cfg: LabConfig, store, variants: int, 
     if not trades:
         return _result(2, False, "no trades to compare with random timing")
     dates = _window_dates(main)
-    try:
-        schedules = random_schedules(len(dates), holding_periods(trades, dates), count, rng)
-    except ValueError as exc:
-        return _result(2, False, str(exc))
+    periods = holding_periods(trades, dates)
+    room = placements(len(dates), periods)
+    if room == 0:
+        return _result(2, False, "trades too dense to place at random")
+    if room < math.ceil(1 / (1 - required) - 1e-9):
+        return _result(2, False, f"too little room to place trades at random (only {room:,} different placements)")
+    schedules = random_schedules(len(dates), periods, count, rng)
     data = store.read(main.spec.symbol)
     data = data[data["date"] <= pd.Timestamp(main.end)].reset_index(drop=True)
     settings = engine_settings(cfg, cfg.instrument(main.spec.symbol))
     first_row = int(np.searchsorted(data["date"].to_numpy(), np.datetime64(main.start)))
-    progress(f"Random timing: {count:,} backtests ...")
-    finals = np.array([run_engine(data, schedule_strategy(s, dates, first_row), main.start, settings).final_value
-                       for s in schedules])
-    share = float((finals < main.strategy.final_value).mean())
-    return _result(2, share >= required,
-                   f"better than {_share(share)} of {count:,} random runs (needs {_share(required)})")
+    progress(f"Random timing: {count:,} backtests (must beat {_share(required)} of them) ...")
+    step = max(1, count // 10)
+    wins = 0
+    for i, s in enumerate(schedules, 1):
+        final = run_engine(data, schedule_strategy(s, dates, first_row), main.start, settings).final_value
+        wins += final < main.strategy.final_value
+        if i % step == 0 or i == count:
+            progress(f"  random timing {i:,} of {count:,}")
+    return _result(2, beats_required(wins, count, required),
+                   f"better than {_share(wins / count)} of {count:,} random runs (needs {_share(required)})")
 
 
 def check_costs_doubled(main: RunOutcome, cfg: LabConfig, store, holdout_start: date) -> CheckResult:

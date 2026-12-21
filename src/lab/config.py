@@ -126,6 +126,14 @@ def _checks(raw: dict[str, Any], path: Path) -> ChecksConfig:
     if "checks" not in raw:
         return ChecksConfig()
     c = _section(raw, "checks", ChecksConfig, path)
+    for key in ("random_runs", "reshuffles", "block_months", "seed"):
+        if type(getattr(c, key)) is not int:
+            raise LabError(f"config: checks.{key} must be a whole number like {getattr(ChecksConfig, key)} in {path}")
+    for key in ("neighbour_step", "base_share"):
+        if type(getattr(c, key)) not in (int, float):
+            raise LabError(f"config: checks.{key} must be a number like {getattr(ChecksConfig, key)} in {path}")
+    if c.seed < 0:
+        raise LabError(f"config: checks.seed must be 0 or more in {path}")
     for key in ("random_runs", "reshuffles", "block_months"):
         if getattr(c, key) < 1:
             raise LabError(f"config: checks.{key} must be at least 1 in {path}")

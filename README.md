@@ -87,7 +87,11 @@ over the same days. The verdict is PASS only if all six checks pass:
 6. **Other indexes** — it must win on more than half of the other indexes that have a `test_from` date.
 
 It also shows a **worst fall to plan for**: the strategy's and buy-and-hold's monthly returns resampled
-2,000 times in 6-month blocks, and the fall that 95% of those histories stay above.
+2,000 times in 6-month blocks, and the fall that 95% of those histories stay above (never milder than
+the worst fall that actually happened).
+
+A check takes a few minutes. It gets slower as you try more variants of a strategy, because a higher bar
+needs more random runs (2,000 after 5 variants, 4,000 after 10); progress is printed as it goes.
 
 Add the first clean day of each index to `config/lab.toml` (used by check 6):
 

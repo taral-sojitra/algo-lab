@@ -206,7 +206,6 @@ def check(
 ) -> None:
     """Run the six robustness checks on a strategy (never opens the hold-out); recorded as one try."""
     with _user_errors():
-        from lab.checks.random_timing import runs_needed
         from lab.checks.run_checks import scorecard_lines
         from lab.record import check_and_record
         from lab.results.report import variants_line
@@ -219,8 +218,7 @@ def check(
             typer.echo("SYNTHETIC DATA - not market prices")
         if not (cfg.costs.verified and cfg.tax.verified):
             typer.echo("Cost or tax rates not yet verified in config/lab.toml")
-        typer.echo(f"Running about {runs_needed(cfg.checks.random_runs, cfg.checks.base_share) + 12:,} backtests; "
-                   "this can take a few minutes.")
+        typer.echo("Running the checks; this takes a few minutes, longer after many variants.")
         rec = check_and_record(spec, cfg, paths, datetime.now(), progress=typer.echo)
         run, outcome = rec.recorded, rec.recorded.outcome
         settings = ", ".join(f"{k}={v}" for k, v in outcome.strategy_params.items())

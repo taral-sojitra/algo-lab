@@ -101,3 +101,8 @@ def test_check_command_prints_a_scorecard(project_with_checks):
     assert "Checks for trend_filter" in r.output and "Verdict: " in r.output and "Report: " in r.output
     assert sum(line.lstrip()[:1] in "123456" and ("PASS" in line or "FAIL" in line) for line in r.output.splitlines()) == 6
     assert "--unlock-holdout" not in R.invoke(app, ["check", "--help"]).output
+
+
+def test_check_command_does_not_print_a_wrong_estimate(project_with_checks):
+    r = R.invoke(app, ["check", "trend_filter", "--synthetic", "--start", "2017-01-02"])
+    assert r.exit_code == 0 and "Running about" not in r.output and "Random timing:" in r.output

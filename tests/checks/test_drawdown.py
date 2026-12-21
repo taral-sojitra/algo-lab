@@ -21,3 +21,12 @@ def test_planned_fall_needs_enough_months_and_is_repeatable():
                    index=pd.date_range("2010-01-31", periods=120, freq="ME"))
     a = planned_worst_fall(eq, 6, 500, np.random.default_rng(7))
     assert a == planned_worst_fall(eq, 6, 500, np.random.default_rng(7)) and -1 < a < 0
+
+
+def test_planned_fall_is_never_milder_than_the_real_worst_fall():
+    days = pd.date_range("2010-01-01", "2013-12-31", freq="B")
+    values = np.full(len(days), 100.0) * 1.0005 ** np.arange(len(days))
+    crash = (days >= "2011-03-08") & (days <= "2011-03-20")
+    values[crash] *= 0.6                                            # a 40% dip and recovery inside March
+    eq = pd.Series(values, index=days)
+    assert planned_worst_fall(eq, 6, 200, np.random.default_rng(7)) <= -0.39

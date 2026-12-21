@@ -86,3 +86,15 @@ def test_short_window_halves_fail_without_crashing(cfg, store):
                                  start=date(2022, 12, 28), end=date(2022, 12, 30)), cfg, store)   # 3 bars: halves of 1 and 2
     c = check_both_halves(short, cfg, store, date(2023, 1, 1))
     assert not c.passed and "could not run" in c.detail
+
+
+def test_progress_reports_the_variant_aware_count_and_moves(cfg, store, main):
+    seen = []
+    check_random_timing(main, cfg, store, 5, np.random.default_rng(7), seen.append)
+    assert "200 backtests" in seen[0] and "90%" in seen[0] and len(seen) >= 10
+
+
+def test_too_little_room_fails_random_timing(cfg, store, main, monkeypatch):
+    monkeypatch.setattr("lab.checks.run_checks.holding_periods", lambda trades, dates: [len(dates) - 2])
+    c = check_random_timing(main, cfg, store, 1, np.random.default_rng(7), lambda _: None)
+    assert not c.passed and "too little room" in c.detail

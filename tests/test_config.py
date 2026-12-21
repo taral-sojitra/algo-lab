@@ -99,3 +99,12 @@ def test_test_from_must_be_a_date(tmp_path):
     p.write_text(CONFIG.read_text().replace('symbol = "NSE:NIFTY BANK"\n', 'symbol = "NSE:NIFTY BANK"\ntest_from = "2011"\n'))
     with pytest.raises(LabError, match="test_from"):
         load_config(p)
+
+
+@pytest.mark.parametrize("line, key", [("random_runs = 1000.0", "random_runs"), ("block_months = 6.0", "block_months"),
+                                       ("seed = -1", "seed"), ('seed = "7"', "seed"), ('base_share = "0.9"', "base_share")])
+def test_wrongly_typed_checks_values_are_named(tmp_path, line, key):
+    p = tmp_path / "lab.toml"
+    p.write_text(CONFIG.read_text() + f"\n[checks]\n{line}\n")
+    with pytest.raises(LabError, match=rf"checks\.{key}"):
+        load_config(p)

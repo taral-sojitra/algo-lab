@@ -49,3 +49,14 @@ def test_row_lookup_gives_the_same_trades_as_date_lookup():
     by_date = run_engine(data, schedule_strategy(sched, dates), dates[0], settings)
     by_row = run_engine(data, schedule_strategy(sched, dates, first_row=250), dates[0], settings)
     assert by_row.trades == by_date.trades and by_row.final_value == by_date.final_value
+
+
+def test_exact_bar_counts_as_beaten():
+    from lab.checks.random_timing import beats_required
+    assert beats_required(1180, 1200, required_share(0.9, 6))        # exactly on the bar
+    assert not beats_required(1179, 1200, required_share(0.9, 6))
+
+
+def test_placements_counts_distinct_positions():
+    from lab.checks.random_timing import placements
+    assert placements(10, [8]) == 1 and placements(10, [7]) == 2 and placements(300, [5, 40]) > 10_000
