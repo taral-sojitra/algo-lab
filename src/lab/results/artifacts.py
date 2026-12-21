@@ -110,6 +110,7 @@ class StoredRun:
     equity: pd.DataFrame
     strategy_trades: pd.DataFrame
     benchmark_trades: pd.DataFrame
+    checks: dict | None = None      # robustness checks, when the run came from `lab check`
 
 
 def load_run(run_dir: Path) -> StoredRun:
@@ -119,4 +120,5 @@ def load_run(run_dir: Path) -> StoredRun:
     return StoredRun(run_dir, json.loads((run_dir / "result.json").read_text()),
                      pd.read_parquet(run_dir / "equity.parquet"),
                      pd.read_parquet(run_dir / "strategy_trades.parquet"),
-                     pd.read_parquet(run_dir / "benchmark_trades.parquet"))
+                     pd.read_parquet(run_dir / "benchmark_trades.parquet"),
+                     json.loads((run_dir / "checks.json").read_text()) if (run_dir / "checks.json").exists() else None)

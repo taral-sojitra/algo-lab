@@ -196,6 +196,41 @@ def backtest(
 
 
 @app.command()
+def check(
+    strategy: Annotated[str, typer.Argument(help="trend_filter or breakout")],
+    symbol: Annotated[str, typer.Option(help="Symbol from config/lab.toml")] = "NSE:NIFTY 50",
+    param: Annotated[Optional[list[str]], typer.Option(help="Change a setting: name=value (creates a new variant)")] = None,
+    start: DateOpt = None,
+    end: DateOpt = None,
+    synthetic: Annotated[bool, typer.Option(help="Use data/synthetic instead of real Kite data")] = False,
+) -> None:
+    """Run the six robustness checks on a strategy (never opens the hold-out); recorded as one try."""
+    with _user_errors():
+        from lab.checks.run_checks import scorecard_lines
+        from lab.record import check_and_record
+        from lab.results.report import variants_line
+        from lab.run import RunSpec
+        paths, cfg = _setup()
+        source = "synthetic" if synthetic else "kite"
+        spec = RunSpec(strategy, _parse_params(param or []), symbol, source,
+                       start.date() if start else None, end.date() if end else None)
+        if synthetic:
+            typer.echo("SYNTHETIC DATA - not market prices")
+        if not (cfg.costs.verified and cfg.tax.verified):
+            typer.echo("Cost or tax rates not yet verified in config/lab.toml")
+        typer.echo("Running the checks; this takes a few minutes, longer after many variants.")
+        rec = check_and_record(spec, cfg, paths, datetime.now(), progress=typer.echo)
+        run, outcome = rec.recorded, rec.recorded.outcome
+        settings = ", ".join(f"{k}={v}" for k, v in outcome.strategy_params.items())
+        typer.echo(f"Run {run.run_id}")
+        typer.echo(f"Checks for {outcome.strategy_name} ({settings}) on {symbol}, {outcome.start} to {outcome.end}")
+        for line in scorecard_lines(rec.checks):
+            typer.echo(line)
+        typer.echo(variants_line(outcome.strategy_name, run.variants, run.runs, run.unlocks))
+        typer.echo(f"Report: {run.report_path}")
+
+
+@app.command()
 def report(run_id: Annotated[str, typer.Argument(help="Run id from `lab trials`")]) -> None:
     """Rebuild a run's HTML report from its saved results."""
     with _user_errors():

@@ -79,3 +79,30 @@ def test_update_reports_a_failed_symbol_and_merged_days_but_keeps_going(project,
     assert r.exit_code == 1
     assert "NSE:NIFTY BANK: +" in r.output and "NSE:NIFTY NEXT 50: FAILED" in r.output
     assert "more than one record for NSE:NIFTY BANK on 2001-06-29" in r.output
+
+
+@pytest.fixture
+def project_with_checks(tmp_path, monkeypatch):
+    (tmp_path / "config").mkdir()
+    text = CONFIG.read_text()
+    for symbol in ("NSE:NIFTY BANK", "NSE:NIFTY NEXT 50"):
+        text = text.replace(f'symbol = "{symbol}"\n', f'symbol = "{symbol}"\ntest_from = 2017-01-02\n')
+    text += "\n[checks]\nrandom_runs = 40\nreshuffles = 200\nbase_share = 0.5\n"
+    (tmp_path / "config" / "lab.toml").write_text(text)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("KITE_API_KEY", raising=False)
+    assert R.invoke(app, ["data", "synthetic", "--end", "2024-12-31"]).exit_code == 0
+    return tmp_path
+
+
+def test_check_command_prints_a_scorecard(project_with_checks):
+    r = R.invoke(app, ["check", "trend_filter", "--synthetic", "--start", "2017-01-02"])
+    assert r.exit_code == 0, r.output
+    assert "Checks for trend_filter" in r.output and "Verdict: " in r.output and "Report: " in r.output
+    assert sum(line.lstrip()[:1] in "123456" and ("PASS" in line or "FAIL" in line) for line in r.output.splitlines()) == 6
+    assert "--unlock-holdout" not in R.invoke(app, ["check", "--help"]).output
+
+
+def test_check_command_does_not_print_a_wrong_estimate(project_with_checks):
+    r = R.invoke(app, ["check", "trend_filter", "--synthetic", "--start", "2017-01-02"])
+    assert r.exit_code == 0 and "Running about" not in r.output and "Random timing:" in r.output

@@ -4,7 +4,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -65,6 +65,17 @@ class InstrumentConfig:
     expense_drag_annual: float
     dividend_yield_annual: float
     accepted_dates: tuple[date, ...] = ()   # dates you have checked (real gaps, closures); not reported again
+    test_from: date | None = None           # first clean day for `lab check` on other indexes
+
+
+@dataclass(frozen=True)
+class ChecksConfig:
+    random_runs: int = 1000
+    neighbour_step: float = 0.2
+    reshuffles: int = 2000
+    block_months: int = 6
+    seed: int = 7
+    base_share: float = 0.95
 
 
 @dataclass(frozen=True)
@@ -76,6 +87,7 @@ class LabConfig:
     instruments: tuple[InstrumentConfig, ...]
     source_path: Path
     sha256: str
+    checks: ChecksConfig = field(default_factory=ChecksConfig)
 
     def instrument(self, symbol: str) -> InstrumentConfig:
         for inst in self.instruments:
@@ -105,7 +117,30 @@ def _section(raw: dict[str, Any], name: str, cls: type, path: Path, prefix: str 
         if not isinstance(jumps, list) or not all(type(d) is date for d in jumps):
             raise LabError(f"config: {label}.accepted_dates must be a list of dates like [2009-05-18] in {path}")
         values["accepted_dates"] = tuple(jumps)
+    if "test_from" in values and type(values["test_from"]) is not date:
+        raise LabError(f"config: {label}.test_from must be a date like 2011-01-03 in {path}")
     return cls(**values)
+
+
+def _checks(raw: dict[str, Any], path: Path) -> ChecksConfig:
+    if "checks" not in raw:
+        return ChecksConfig()
+    c = _section(raw, "checks", ChecksConfig, path)
+    for key in ("random_runs", "reshuffles", "block_months", "seed"):
+        if type(getattr(c, key)) is not int:
+            raise LabError(f"config: checks.{key} must be a whole number like {getattr(ChecksConfig, key)} in {path}")
+    for key in ("neighbour_step", "base_share"):
+        if type(getattr(c, key)) not in (int, float):
+            raise LabError(f"config: checks.{key} must be a number like {getattr(ChecksConfig, key)} in {path}")
+    if c.seed < 0:
+        raise LabError(f"config: checks.seed must be 0 or more in {path}")
+    for key in ("random_runs", "reshuffles", "block_months"):
+        if getattr(c, key) < 1:
+            raise LabError(f"config: checks.{key} must be at least 1 in {path}")
+    for key in ("neighbour_step", "base_share"):
+        if not 0 < getattr(c, key) < 1:
+            raise LabError(f"config: checks.{key} must be between 0 and 1 in {path}")
+    return c
 
 
 def load_config(path: Path) -> LabConfig:
@@ -118,7 +153,7 @@ def load_config(path: Path) -> LabConfig:
     except tomllib.TOMLDecodeError as exc:
         raise LabError(f"config: {path} is not valid TOML ({exc})") from exc
 
-    unknown = sorted(set(raw) - {"run", "data", "costs", "tax", "instruments"})
+    unknown = sorted(set(raw) - {"run", "data", "costs", "tax", "instruments", "checks"})
     if unknown:
         raise LabError(f"config: unknown section [{unknown[0]}] in {path} (misspelt?)")
     run = _section(raw, "run", RunConfig, path)
@@ -135,6 +170,7 @@ def load_config(path: Path) -> LabConfig:
     for inst in instruments:
         if inst.kind not in ("index", "etf"):
             raise LabError(f"config: instrument {inst.symbol} has kind {inst.kind!r}; use 'index' or 'etf'")
-    cfg = LabConfig(run, data_cfg, costs, tax, instruments, path, hashlib.sha256(data).hexdigest())
+    cfg = LabConfig(run, data_cfg, costs, tax, instruments, path, hashlib.sha256(data).hexdigest(),
+                    _checks(raw, path))
     cfg.instrument(data_cfg.reference_symbol)  # reference must be configured
     return cfg

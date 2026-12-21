@@ -67,3 +67,44 @@ def test_misspelt_key_is_refused(tmp_path):
     p.write_text(CONFIG.read_text().replace("verified = false", "verifed = true", 1))
     with pytest.raises(LabError, match=r"costs\.verifed"):
         load_config(p)
+
+
+def test_checks_section_is_optional_with_defaults():
+    cfg = load_config(CONFIG)
+    c = cfg.checks
+    assert (c.random_runs, c.neighbour_step, c.reshuffles, c.block_months, c.seed, c.base_share) == (1000, 0.2, 2000, 6, 7, 0.95)
+    assert all(i.test_from is None for i in cfg.instruments)
+
+
+def test_checks_section_and_test_from_are_read(tmp_path):
+    p = tmp_path / "lab.toml"
+    text = CONFIG.read_text().replace('symbol = "NSE:NIFTY BANK"\n', 'symbol = "NSE:NIFTY BANK"\ntest_from = 2011-01-03\n')
+    p.write_text(text + "\n[checks]\nrandom_runs = 50\nbase_share = 0.9\n")
+    cfg = load_config(p)
+    assert cfg.checks.random_runs == 50 and cfg.checks.base_share == 0.9 and cfg.checks.seed == 7
+    assert cfg.instrument("NSE:NIFTY BANK").test_from == date(2011, 1, 3)
+
+
+@pytest.mark.parametrize("line, key", [("random_runs = 0", "random_runs"), ("base_share = 1.0", "base_share"),
+                                       ("neighbour_step = 0", "neighbour_step"), ("randm_runs = 5", "randm_runs")])
+def test_bad_checks_values_are_named(tmp_path, line, key):
+    p = tmp_path / "lab.toml"
+    p.write_text(CONFIG.read_text() + f"\n[checks]\n{line}\n")
+    with pytest.raises(LabError, match=rf"checks\.{key}"):
+        load_config(p)
+
+
+def test_test_from_must_be_a_date(tmp_path):
+    p = tmp_path / "lab.toml"
+    p.write_text(CONFIG.read_text().replace('symbol = "NSE:NIFTY BANK"\n', 'symbol = "NSE:NIFTY BANK"\ntest_from = "2011"\n'))
+    with pytest.raises(LabError, match="test_from"):
+        load_config(p)
+
+
+@pytest.mark.parametrize("line, key", [("random_runs = 1000.0", "random_runs"), ("block_months = 6.0", "block_months"),
+                                       ("seed = -1", "seed"), ('seed = "7"', "seed"), ('base_share = "0.9"', "base_share")])
+def test_wrongly_typed_checks_values_are_named(tmp_path, line, key):
+    p = tmp_path / "lab.toml"
+    p.write_text(CONFIG.read_text() + f"\n[checks]\n{line}\n")
+    with pytest.raises(LabError, match=rf"checks\.{key}"):
+        load_config(p)

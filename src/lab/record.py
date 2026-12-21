@@ -4,12 +4,16 @@ Use this (not run_backtest directly) whenever results will inform a decision, so
 """
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from lab.checks.run_checks import CheckReport, run_checks
 from lab.config import LabConfig
 from lab.data.store import Store
+from lab.errors import LabError
 from lab.paths import ProjectPaths
 from lab.results.artifacts import load_run, save_run, trial_record_from
 from lab.results.report import build_report
@@ -45,3 +49,22 @@ def run_and_record(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, now: date
                        unlocks=unlocks, code_version=version, cfg=cfg)
     report_path.write_text(build_report(load_run(run_dir)), encoding="utf-8")
     return RecordedRun(outcome, run_id, run_dir, report_path, variants, runs, unlocks)
+
+
+@dataclass(frozen=True)
+class RecordedCheck:
+    recorded: RecordedRun
+    checks: CheckReport
+
+
+def check_and_record(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, now: datetime,
+                     progress: Callable[[str], None] = lambda _: None) -> RecordedCheck:
+    """`lab check`: the run is recorded as one try, then the robustness checks run on it. Never opens the hold-out."""
+    if spec.unlock_holdout:
+        raise LabError("lab check never opens the hold-out. Use `lab backtest --unlock-holdout` for that, once.")
+    rec = run_and_record(spec, cfg, paths, now)
+    checks = run_checks(rec.outcome, cfg, Store(paths.candles_dir(spec.data_source)), rec.outcome.holdout_start,
+                        rec.variants, progress)
+    (rec.run_dir / "checks.json").write_text(json.dumps(checks.to_dict(), indent=2))
+    rec.report_path.write_text(build_report(load_run(rec.run_dir)), encoding="utf-8")
+    return RecordedCheck(rec, checks)
