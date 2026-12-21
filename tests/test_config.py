@@ -50,15 +50,15 @@ def test_paths(tmp_path, monkeypatch):
     assert p.session_file == tmp_path / "s.json"
 
 
-def test_accepted_jumps_are_optional_dates(tmp_path):
+def test_accepted_dates_are_optional_dates(tmp_path):
     cfg = load_config(CONFIG)
-    assert cfg.instrument("NSE:NIFTY BANK").accepted_jumps == ()
+    assert cfg.instrument("NSE:NIFTY BANK").accepted_dates == ()
     p = tmp_path / "lab.toml"
     block = '[[instruments]]\nsymbol = "NSE:NIFTY 50"\n'
-    p.write_text(CONFIG.read_text().replace(block, block + "accepted_jumps = [2009-05-18]\n"))
-    assert load_config(p).instrument("NSE:NIFTY 50").accepted_jumps == (date(2009, 5, 18),)
-    p.write_text(CONFIG.read_text().replace(block, block + 'accepted_jumps = ["18 May"]\n'))
-    with pytest.raises(LabError, match="accepted_jumps"):
+    p.write_text(CONFIG.read_text().replace(block, block + "accepted_dates = [2009-05-18]\n"))
+    assert load_config(p).instrument("NSE:NIFTY 50").accepted_dates == (date(2009, 5, 18),)
+    p.write_text(CONFIG.read_text().replace(block, block + 'accepted_dates = ["18 May"]\n'))
+    with pytest.raises(LabError, match="accepted_dates"):
         load_config(p)
 
 

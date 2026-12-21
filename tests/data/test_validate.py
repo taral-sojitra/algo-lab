@@ -54,9 +54,11 @@ def test_validate_store_covers_every_stored_symbol(tmp_path):
     assert not [i for i in out["NSE:NIFTYBEES"] if i.kind in ("zero_volume", "missing_day")]
 
 
-def test_accepted_jumps_are_not_reported():
+def test_accepted_dates_are_not_reported():
     df = candles([("2024-01-01", 100, 101, 99, 100), ("2024-01-02", 109, 110, 108, 109)])
-    assert validate(df, **ARGS, accepted_jumps={date(2024, 1, 2)}) == []
+    assert validate(df, **ARGS, accepted_dates={date(2024, 1, 2)}) == []
+    gap = candles([("2024-01-01", 1, 1, 1, 1), ("2024-01-15", 1, 1, 1, 1)])      # a checked market closure
+    assert validate(gap, **ARGS, accepted_dates={date(2024, 1, 15)}) == []
 
 
 def test_stale_opens_and_flat_bars_are_flagged_once_per_series():

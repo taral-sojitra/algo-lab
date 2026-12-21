@@ -106,4 +106,4 @@ def _check_data(data: pd.DataFrame, inst, cfg: LabConfig, store) -> list:
             reference = ref[(ref["date"] >= data["date"].iloc[0]) & (ref["date"] <= data["date"].iloc[-1])]
     return validate(data, has_volume=inst.kind == "etf", jump_threshold=cfg.data.jump_threshold,
                     reference=reference, max_gap_weekdays=cfg.data.max_gap_weekdays,
-                    accepted_jumps=inst.accepted_jumps, stale_open_share=cfg.data.stale_open_share)
+                    accepted_dates=inst.accepted_dates, stale_open_share=cfg.data.stale_open_share)
