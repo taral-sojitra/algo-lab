@@ -233,6 +233,42 @@ def check(
 
 
 @app.command()
+def screen(
+    symbol: Annotated[str, typer.Option(help="Symbol from config/lab.toml")] = "NSE:NIFTY 50",
+    start: DateOpt = None,
+    end: DateOpt = None,
+    synthetic: Annotated[bool, typer.Option(help="Use data/synthetic instead of real Kite data")] = False,
+) -> None:
+    """Screen strategy batch 1 at its registered settings with every check except random timing."""
+    with _user_errors():
+        from lab.checks.screen import screen as run_screen
+        from lab.strategy.registry import BATCH_1
+        paths, cfg = _setup()
+        source = "synthetic" if synthetic else "kite"
+        if synthetic:
+            typer.echo("SYNTHETIC DATA - not market prices")
+        typer.echo(f"Screening {len(BATCH_1)} strategies on {symbol}; each counts as one try. "
+                   "This takes several minutes.")
+        rows = run_screen(BATCH_1, symbol, source, start.date() if start else None, end.date() if end else None,
+                          cfg, paths, datetime.now(), progress=typer.echo)
+        typer.echo("")
+        typer.echo(f"{'Strategy':16}{'1':>6}{'3':>6}{'4':>6}{'5':>6}{'6':>6}  Result")
+        for row in rows:
+            if row.error:
+                typer.echo(f"{row.strategy:16}  could not run: {row.error}")
+                continue
+            marks = "".join(f"{'PASS' if c.passed else 'FAIL':>6}" for c in row.results)
+            typer.echo(f"{row.strategy:16}{marks}  {'SURVIVES' if row.survived else 'out'}")
+        typer.echo("Checks: 1 beats buy-and-hold, 3 costs doubled, 4 nearby settings, 5 both halves, 6 other indexes")
+        survivors = [r.strategy for r in rows if r.survived]
+        typer.echo(f"Survivors: {', '.join(survivors) if survivors else 'none'}")
+        if survivors:
+            when = f" --start {start.date()}" if start else ""
+            typer.echo(f"Next, run the full check on each survivor: lab check <name>{when}")
+        typer.echo("Each run's report page shows the details: see `lab trials`.")
+
+
+@app.command()
 def report(run_id: Annotated[str, typer.Argument(help="Run id from `lab trials`")]) -> None:
     """Rebuild a run's HTML report from its saved results."""
     with _user_errors():

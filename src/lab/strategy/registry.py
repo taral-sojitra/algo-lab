@@ -19,6 +19,11 @@ STRATEGIES = {"breakout": Breakout, "trend_filter": TrendFilter,
               "three_soldiers": ThreeSoldiers, "inside_bar": InsideBar}
 
 
+# Strategy batch 1, pre-registered 21 Dec 2026 (docs/superpowers/specs/2026-12-21-strategy-batch-1-design.md).
+BATCH_1 = ("sma_cross", "tsmom", "macd", "rsi2", "bollinger", "ibs", "down_days", "new_low",
+           "turn_of_month", "sell_in_may", "engulfing", "hammer", "morning_star", "three_soldiers", "inside_bar")
+
+
 def get_strategy(name: str, params: Mapping[str, str | int | float]):
     cls = STRATEGIES.get(name)
     if cls is None:

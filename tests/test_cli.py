@@ -106,3 +106,10 @@ def test_check_command_prints_a_scorecard(project_with_checks):
 def test_check_command_does_not_print_a_wrong_estimate(project_with_checks):
     r = R.invoke(app, ["check", "trend_filter", "--synthetic", "--start", "2017-01-02"])
     assert r.exit_code == 0 and "Running about" not in r.output and "Random timing:" in r.output
+
+
+def test_screen_command(project_with_checks):
+    from lab.strategy.registry import BATCH_1
+    r = R.invoke(app, ["screen", "--synthetic", "--start", "2017-01-02"])
+    assert r.exit_code == 0, r.output
+    assert "Survivors:" in r.output and sum(name in r.output for name in BATCH_1) == 15
