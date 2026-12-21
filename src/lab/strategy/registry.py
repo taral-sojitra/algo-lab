@@ -7,13 +7,16 @@ from lab.errors import LabError
 from lab.strategy.breakout import Breakout
 from lab.strategy.calendar import SellInMay, TurnOfMonth
 from lab.strategy.mean_reversion import Bollinger, DownDays, Ibs, NewLow, Rsi2
+from lab.strategy.patterns import Engulfing, Hammer, InsideBar, MorningStar, ThreeSoldiers
 from lab.strategy.trend import Macd, SmaCross, Tsmom
 from lab.strategy.trend_filter import TrendFilter
 
 STRATEGIES = {"breakout": Breakout, "trend_filter": TrendFilter,
               "sma_cross": SmaCross, "tsmom": Tsmom, "macd": Macd,
               "rsi2": Rsi2, "bollinger": Bollinger, "ibs": Ibs, "down_days": DownDays, "new_low": NewLow,
-              "turn_of_month": TurnOfMonth, "sell_in_may": SellInMay}
+              "turn_of_month": TurnOfMonth, "sell_in_may": SellInMay,
+              "engulfing": Engulfing, "hammer": Hammer, "morning_star": MorningStar,
+              "three_soldiers": ThreeSoldiers, "inside_bar": InsideBar}
 
 
 def get_strategy(name: str, params: Mapping[str, str | int | float]):

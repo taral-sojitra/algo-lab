@@ -82,9 +82,9 @@ class Ibs(ParamsMixin):
         return 1
 
     def decide(self, history: pd.DataFrame, portfolio: Portfolio) -> Decision:
-        last = history.iloc[-1]
-        span = last["high"] - last["low"]
-        ibs = 0.5 if span <= 0 else (last["close"] - last["low"]) / span
+        high, low, close = (history[col].to_numpy()[-1] for col in ("high", "low", "close"))
+        span = high - low
+        ibs = 0.5 if span <= 0 else (close - low) / span
         return _keep_or(portfolio.units > 0, ibs < self.entry, ibs > self.exit)
 
 
