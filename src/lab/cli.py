@@ -74,12 +74,21 @@ def data_update(symbol: Annotated[Optional[str], typer.Option(help="Only this sy
         now = _now_ist()
         client = make_kite_client(os.environ, paths.session_file, now)
         store = Store(paths.candles_dir("kite"))
-        results = update_all(KiteSource(client), store, cfg, last_complete_day(now),
+        kite = KiteSource(client)
+        results = update_all(kite, store, cfg, last_complete_day(now),
                              RateLimiter(cfg.data.requests_per_second), [symbol] if symbol else None)
         for r in results:
+            if r.error:
+                typer.echo(f"{r.symbol}: FAILED - {r.error} (data kept: {r.first} to {r.last})")
+                continue
             note = "  (re-downloaded after a price adjustment)" if r.readjusted else ""
             typer.echo(f"{r.symbol}: {r.rows_added:+d} rows, data {r.first} to {r.last}{note}")
+        for sym, day in kite.merged_days:
+            typer.echo(f"  note: Kite sent more than one record for {sym} on {day}; merged into one day")
         _print_issue_totals(cfg, store)
+        failed = [r.symbol for r in results if r.error]
+        if failed:
+            raise LabError(f"{len(failed)} symbol(s) failed: {', '.join(failed)}. See the lines above.")
 
 
 @data_app.command("synthetic")

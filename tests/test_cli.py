@@ -54,3 +54,28 @@ def test_validate_summarises_range_and_problems_by_year(project):
     assert r.exit_code == 0, r.output
     assert "bars, 1995-01-02 to 2024-12-31" in r.output and "  2005: jump 1" in r.output
     assert "2005-03-01  jump" in r.output and "NSE:NIFTY 50" not in r.output
+
+
+def test_update_reports_a_failed_symbol_and_merged_days_but_keeps_going(project, monkeypatch):
+    import lab.data.kite_source as ks
+    from lab.data.synthetic import make_synthetic
+    from datetime import date as d
+    from lab.errors import LabError
+    series = make_synthetic(d(2000, 1, 1), d(2001, 12, 31), seed=1)
+
+    class FakeKite:
+        def __init__(self, client):
+            self.merged_days = [("NSE:NIFTY BANK", d(2001, 6, 29))]
+
+        def fetch(self, symbol, start, end):
+            if symbol == "NSE:NIFTY NEXT 50":
+                raise LabError("Kite has no instrument NSE:NIFTY NEXT 50")
+            m = (series["date"] >= str(start)) & (series["date"] <= str(end))
+            return series[m].reset_index(drop=True)
+
+    monkeypatch.setattr(ks, "make_kite_client", lambda env, path, now: object())
+    monkeypatch.setattr(ks, "KiteSource", FakeKite)
+    r = R.invoke(app, ["data", "update"])
+    assert r.exit_code == 1
+    assert "NSE:NIFTY BANK: +" in r.output and "NSE:NIFTY NEXT 50: FAILED" in r.output
+    assert "more than one record for NSE:NIFTY BANK on 2001-06-29" in r.output

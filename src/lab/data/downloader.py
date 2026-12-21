@@ -9,7 +9,7 @@ import pandas as pd
 
 from lab.config import DataConfig, LabConfig
 from lab.data.candles import check_candles
-from lab.errors import TransientSourceError
+from lab.errors import LabError, SessionExpiredError, TransientSourceError
 
 _RETRY_SLEEPS = (1.0, 2.0)  # between attempts 1-2 and 2-3
 CANDLE_FINAL_AFTER = clock_time(16, 0)   # IST: market closes 15:30; today's candle is final after this
@@ -46,6 +46,7 @@ class UpdateResult:
     first: date | None
     last: date | None
     readjusted: bool
+    error: str | None = None       # set when this symbol failed; the others still ran
 
 
 def chunk_ranges(start: date, end: date, max_days: int) -> list[tuple[date, date]]:
@@ -131,6 +132,19 @@ def update_symbol(source, store, symbol: str, *, history_start: date, today: dat
 
 def update_all(source, store, cfg: LabConfig, today: date, limiter: RateLimiter,
                symbols: list[str] | None = None) -> list[UpdateResult]:
+    """Update each symbol; a problem with one symbol doesn't stop the rest. An expired session does,
+    because every later request would fail too."""
     chosen = [cfg.instrument(s).symbol for s in symbols] if symbols else [i.symbol for i in cfg.instruments]
-    return [update_symbol(source, store, s, history_start=cfg.data.history_start, today=today,
-                          data_cfg=cfg.data, limiter=limiter) for s in chosen]
+    results = []
+    for symbol in chosen:
+        try:
+            results.append(update_symbol(source, store, symbol, history_start=cfg.data.history_start,
+                                         today=today, data_cfg=cfg.data, limiter=limiter))
+        except SessionExpiredError:
+            raise
+        except LabError as exc:
+            stored = store.read(symbol)
+            first = stored["date"].iloc[0].date() if not stored.empty else None
+            last = stored["date"].iloc[-1].date() if not stored.empty else None
+            results.append(UpdateResult(symbol, 0, first, last, False, str(exc)))
+    return results
