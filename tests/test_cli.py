@@ -130,3 +130,8 @@ def test_screen_defaults_to_the_registered_window(project_with_checks, monkeypat
     assert r.exit_code == 0, r.output
     assert seen["start"] == date(2005, 1, 3) and "Window: 2005-01-03 to 2022-12-30" in r.output
     assert "lab check tsmom --start 2005-01-03" in r.output
+
+
+def test_strategy_help_lists_more_than_the_first_two(project):
+    assert "rsi2" in R.invoke(app, ["backtest", "--help"]).output
+    assert "rsi2" in R.invoke(app, ["check", "--help"]).output

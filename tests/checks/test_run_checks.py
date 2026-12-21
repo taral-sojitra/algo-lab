@@ -115,3 +115,75 @@ def test_range_strategies_skip_indexes_with_one_price_a_day(cfg, store, tmp_path
     assert not c.passed and "no other index has real daily highs and lows" in c.detail and "one price a day" in c.detail
     trend = run_backtest(RunSpec("trend_filter", {}, "NSE:NIFTY 50", "synthetic", start=date(2017, 1, 2)), cfg, s2)
     assert "one price a day" not in check_other_indexes(trend, cfg, s2, date(2023, 1, 1)).detail
+
+
+def test_share_display_never_rounds_up():
+    from lab.checks.run_checks import _share
+    assert _share(0.95) == "95%" and _share(0.554) == "55.4%" and _share(0.9975) == "99.75%" and _share(0.9995) == "99.95%"
+
+
+def test_run_checks_refuses_an_opened_holdout(cfg, store, main):
+    from lab.errors import LabError
+    opened = dataclasses.replace(main, spec=dataclasses.replace(main.spec, unlock_holdout=True, unlock_reason="x" * 12))
+    with pytest.raises(LabError, match="hold-out"):
+        run_checks(opened, cfg, store, date(2023, 1, 1), variants=1)
+
+
+def test_report_records_the_settings_used(cfg, store, main):
+    r = run_checks(main, cfg, store, date(2023, 1, 1), variants=3)
+    s = r.to_dict()["settings"]
+    assert s["seed"] == 7 and s["base_share"] == 0.5 and s["variants_total"] == 3
+    assert s["random_runs_used"] == 120 and abs(s["required_share"] - (1 - 0.5 / 3)) < 1e-12
+
+
+def test_majority_rule():
+    from lab.checks.run_checks import majority
+    assert majority(2, 3) and majority(1, 1) and not majority(1, 2) and not majority(0, 0)
+
+
+def test_other_index_with_shorter_data_says_so(cfg, store, main, tmp_path):
+    s2 = Store(tmp_path / "short")
+    for sym in ("NSE:NIFTY 50", "NSE:NIFTY NEXT 50"):
+        s2.write(sym, store.read(sym))
+    bank = store.read("NSE:NIFTY BANK")
+    s2.write("NSE:NIFTY BANK", bank[bank["date"] <= "2021-12-31"])
+    c = check_other_indexes(main, cfg, s2, date(2023, 1, 1))
+    assert "NSE:NIFTY BANK" in c.detail and "to 2021-12-31" in c.detail
+
+
+def test_random_timing_replays_the_strategys_own_trades(cfg, store, main):
+    from lab.checks.random_timing import holding_periods, schedule_strategy
+    from lab.engine.backtest import run_engine
+    from lab.run import engine_settings
+    dates = [d.date() for d in main.strategy.equity["date"]]
+    index = {d: i for i, d in enumerate(dates)}
+    own = [(index[t.entry_date], index[t.exit_date]) for t in main.strategy.trades if t.exit_reason != "end"]
+    data = store.read("NSE:NIFTY 50")
+    data = data[data["date"] <= str(main.end)].reset_index(drop=True)
+    first_row = int(np.searchsorted(data["date"].to_numpy(), np.datetime64(main.start)))
+    replay = run_engine(data, schedule_strategy(own, dates, first_row), main.start,
+                        engine_settings(cfg, cfg.instrument("NSE:NIFTY 50")))
+    assert [(t.entry_date, t.exit_date) for t in replay.trades] == [
+        (t.entry_date, t.exit_date) for t in main.strategy.trades if t.exit_reason != "end"]
+
+
+def test_nearby_settings_that_need_more_history_start_later(cfg, store):
+    data = store.read("NSE:NIFTY 50")
+    earliest = run_backtest(RunSpec("trend_filter", {}, "NSE:NIFTY 50", "synthetic", end=date(2001, 12, 31)), cfg, store)
+    from lab.checks.run_checks import check_nearby_settings
+    c = check_nearby_settings(earliest, cfg, store, date(2023, 1, 1))
+    assert "starts later: sma_days 240 from" in c.detail and data["date"].iloc[239].date().isoformat() in c.detail
+
+
+def test_checks_never_read_a_candle_after_the_window(cfg, store, main, monkeypatch):
+    import lab.checks.run_checks as rc
+    import lab.run as run_module
+    latest = []
+    for module in (rc, run_module):
+        real = module.run_engine
+        def spy(candles, *a, _real=real, **k):
+            latest.append(candles["date"].max())
+            return _real(candles, *a, **k)
+        monkeypatch.setattr(module, "run_engine", spy)
+    run_checks(main, cfg, store, date(2023, 1, 1), variants=1)
+    assert latest and max(latest) <= np.datetime64(main.end)

@@ -14,7 +14,7 @@ from lab.config import LabConfig
 from lab.data.store import Store
 from lab.errors import LabError
 from lab.paths import ProjectPaths
-from lab.record import run_and_record
+from lab.record import refuse_holdout_dates, run_and_record
 from lab.run import RunSpec
 
 
@@ -39,8 +39,12 @@ def screen(names: tuple[str, ...], symbol: str, data_source: str, start: date | 
     rows: list[ScreenRow] = []
     for i, name in enumerate(names, 1):
         progress(f"{name} ({i} of {len(names)}) ...")
+        run_id = None
         try:
-            rec = run_and_record(RunSpec(name, {}, symbol, data_source, start, end), cfg, paths, now)
+            spec = RunSpec(name, {}, symbol, data_source, start, end)
+            refuse_holdout_dates(spec, cfg, paths, "lab screen")
+            rec = run_and_record(spec, cfg, paths, now)
+            run_id = rec.run_id
             main, holdout = rec.outcome, rec.outcome.holdout_start
             results = (check_beats_buy_and_hold(main),
                        check_costs_doubled(main, cfg, store, holdout),
@@ -51,6 +55,6 @@ def screen(names: tuple[str, ...], symbol: str, data_source: str, start: date | 
             (rec.run_dir / "screen.json").write_text(json.dumps(
                 {"survived": row.survived, "results": [dataclasses.asdict(c) for c in results]}, indent=2))
         except LabError as exc:
-            row = ScreenRow(name, None, (), str(exc))
+            row = ScreenRow(name, run_id, (), str(exc))
         rows.append(row)
     return rows

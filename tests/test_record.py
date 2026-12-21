@@ -76,3 +76,15 @@ def test_check_bar_counts_all_strategies(tmp_path):
                          cfg, paths, datetime(2026, 12, 21, 10))
     assert r.recorded.variants == 1 and r.recorded.variants_total == 2
     assert "needs 75%" in r.checks.results[1].detail and r.checks.variants_total == 2    # base 0.5, 2 variants
+
+
+def test_check_with_dates_in_the_holdout_does_not_suggest_unlocking(tmp_path):
+    import pytest
+    from lab.errors import LabError
+    from lab.record import check_and_record
+    paths, cfg = small_project(tmp_path)
+    with pytest.raises(LabError) as err:
+        check_and_record(RunSpec("trend_filter", {}, "NSE:NIFTY 50", "synthetic", end=date(2023, 6, 30)),
+                         cfg, paths, datetime(2026, 12, 21, 10))
+    assert "never opens the hold-out" in str(err.value) and "--unlock-holdout" not in str(err.value)
+    assert TrialRegister(paths.trials_db).list_runs() == []

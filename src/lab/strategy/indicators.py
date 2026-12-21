@@ -1,30 +1,17 @@
 """Small indicator helpers on numpy arrays of closes. Callers pass a bounded tail of history."""
 from __future__ import annotations
 
-from functools import lru_cache
-
 import numpy as np
+import pandas as pd
 
 
 def sma(values: np.ndarray, n: int) -> float:
     return float(np.mean(values[-n:]))
 
 
-@lru_cache(maxsize=64)
-def _ema_matrix(span: int, n: int) -> np.ndarray:
-    """Row t holds the weights of values 0..t in the EMA at t (seeded with the first value)."""
-    a = 2 / (span + 1)
-    t = np.arange(n)[:, None]
-    i = np.arange(n)[None, :]
-    w = np.where(i <= t, a * (1 - a) ** (t - i), 0.0)
-    w[:, 0] = (1 - a) ** np.arange(n)
-    return w
-
-
 def ema(values: np.ndarray, span: int) -> np.ndarray:
-    """Exponential moving average with alpha 2/(span+1), seeded with the first value."""
-    values = np.asarray(values, dtype=float)
-    return _ema_matrix(span, len(values)) @ values
+    """Exponential moving average with alpha 2/(span+1), seeded with the first value (the plain recursion)."""
+    return pd.Series(np.asarray(values, dtype=float)).ewm(span=span, adjust=False).mean().to_numpy()
 
 
 def rsi(values: np.ndarray, period: int) -> float:
