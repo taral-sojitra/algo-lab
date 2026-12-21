@@ -74,3 +74,12 @@ def test_an_occasional_open_at_the_previous_close_is_fine():
     rows = [(str(d.date()), 100 + i + 0.5, 101 + i + 0.5, 99 + i, 100 + i) for i, d in enumerate(days)]
     rows[10] = (str(days[10].date()), 109, 111, 108, 110)          # opens exactly at the previous close once
     assert validate(candles(rows), **ARGS, stale_open_share=0.10) == []
+
+
+def test_flat_years_are_flagged_even_when_the_whole_series_looks_fine():
+    flat = [(str(d.date()), 100 + i, 100 + i, 100 + i, 100 + i)                # 2010: one price a day
+            for i, d in enumerate(pd.bdate_range("2010-11-01", "2010-12-31"))]
+    good = [(str(d.date()), 145 + i + 0.5, 146.5 + i, 144 + i, 145 + i)        # 2011-2012: real candles
+            for i, d in enumerate(pd.bdate_range("2011-01-03", periods=480))]
+    issues = validate(candles(flat + good), **ARGS, stale_open_share=0.10)    # 44 of 524 bars: 8% overall
+    assert kinds(issues) == [("flat_bars", date(2010, 11, 1))] and "in 2010" in issues[0].detail
