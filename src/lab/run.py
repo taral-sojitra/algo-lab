@@ -82,7 +82,9 @@ def run_backtest(spec: RunSpec, cfg: LabConfig, store, holdout_start: date | Non
         raise LabError("The test window has fewer than 2 trading days, so no trade could happen. "
                        "Widen --start/--end.")
     start = window["date"].iloc[0].date()
-    issues = _check_data(data, inst, cfg, store)
+    # Check only the candles this run can use: its warm-up history plus the test window.
+    first_used = max(0, int(window.index[0]) - warm + 1)
+    issues = _check_data(data.iloc[first_used:].reset_index(drop=True), inst, cfg, store)
 
     settings = EngineSettings(cfg.run.capital_inr, cfg.run.cash_rate_annual, inst.expense_drag_annual,
                               inst.dividend_yield_annual, CostModel(cfg.costs), cfg.tax)

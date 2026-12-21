@@ -87,3 +87,12 @@ def test_accepted_market_gap_does_not_raise_a_data_problem(store):
     accepted = tuple(dataclasses.replace(i, accepted_dates=(date(2019, 6, 3),)) if i.symbol == N50 else i
                      for i in CFG.instruments)
     assert run_backtest(spec(), dataclasses.replace(CFG, instruments=accepted), store).data_issues == {}
+
+
+def test_data_check_covers_only_the_bars_the_run_uses(store):
+    df = store.read(N50)
+    df.loc[df["date"] >= "2016-03-01", ["open", "high", "low", "close"]] *= 1.2     # bad jump in 2016
+    store.write(N50, df)
+    late = run_backtest(spec(start=date(2019, 1, 1)), CFG, store)   # warm-up starts in 2018: never sees 2016
+    assert late.data_issues == {}
+    assert run_backtest(spec(), CFG, store).data_issues == {"jump": 1}
