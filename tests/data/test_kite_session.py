@@ -35,3 +35,9 @@ def test_login_saves_access_token(tmp_path):
             return {"access_token": f"{token}-{api_secret}"}
     assert login(Client(), "sec", "x?request_token=rt", tmp_path / "s.json", at(2, 9)) == "rt-sec"
     assert json.loads((tmp_path / "s.json").read_text())["access_token"] == "rt-sec"
+
+
+def test_text_that_is_not_a_token_is_refused_before_calling_kite():
+    for typed in ("lab data update", "https://127.0.0.1/?status=success", ""):
+        with pytest.raises(LabError, match="address"):
+            parse_request_token(typed)
