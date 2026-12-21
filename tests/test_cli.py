@@ -42,3 +42,15 @@ def test_holdout_guard_on_the_command_line(project):
 def test_update_without_key_explains(project):
     r = R.invoke(app, ["data", "update"])
     assert r.exit_code == 1 and "KITE_API_KEY" in r.output
+
+
+def test_validate_summarises_range_and_problems_by_year(project):
+    from lab.data.store import Store
+    s = Store(project / "data" / "synthetic")
+    df = s.read("NSE:NIFTYBEES")
+    df.loc[df["date"] >= "2005-03-01", ["open", "high", "low", "close"]] *= 1.2
+    s.write("NSE:NIFTYBEES", df)
+    r = R.invoke(app, ["data", "validate", "--synthetic", "--symbol", "NSE:NIFTYBEES", "--all"])
+    assert r.exit_code == 0, r.output
+    assert "bars, 1995-01-02 to 2024-12-31" in r.output and "  2005: jump 1" in r.output
+    assert "2005-03-01  jump" in r.output and "NSE:NIFTY 50" not in r.output

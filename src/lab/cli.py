@@ -95,21 +95,38 @@ def data_synthetic(end: DateOpt = None) -> None:
 
 
 @data_app.command("validate")
-def data_validate(synthetic: Annotated[bool, typer.Option(help="Check data/synthetic instead of data/kite")] = False) -> None:
-    """List problems found in stored candles."""
+def data_validate(
+    synthetic: Annotated[bool, typer.Option(help="Check data/synthetic instead of data/kite")] = False,
+    symbol: Annotated[Optional[str], typer.Option(help="Only this symbol")] = None,
+    all_issues: Annotated[bool, typer.Option("--all", help="List every problem, not just the first 20")] = False,
+) -> None:
+    """Show each symbol's date range and the problems found, by year."""
     with _user_errors():
         from lab.data.store import Store
         from lab.data.validate import validate_store
         paths, cfg = _setup()
-        found = validate_store(cfg, Store(paths.candles_dir("synthetic" if synthetic else "kite")))
+        store = Store(paths.candles_dir("synthetic" if synthetic else "kite"))
+        found = validate_store(cfg, store)
+        if symbol:
+            cfg.instrument(symbol)
+            found = {k: v for k, v in found.items() if k == symbol}
         if not found:
             raise LabError("No stored data to check. Run `lab data update` (or `lab data synthetic`) first.")
-        for symbol, issues in found.items():
-            typer.echo(f"{symbol}: {len(issues)} issue(s)")
-            for i in issues[:20]:
-                typer.echo(f"  {i.date}  {i.kind:<12} {i.detail}")
-            if len(issues) > 20:
-                typer.echo(f"  ... and {len(issues) - 20} more")
+        for sym, issues in found.items():
+            df = store.read(sym)
+            typer.echo(f"{sym}: {len(df)} bars, {df['date'].iloc[0].date()} to {df['date'].iloc[-1].date()}, "
+                       f"{len(issues)} issue(s)")
+            by_year: dict[int, Counter] = {}
+            for i in issues:
+                by_year.setdefault(i.date.year, Counter())[i.kind] += 1
+            for year in sorted(by_year):
+                kinds = ", ".join(f"{k} {n}" for k, n in sorted(by_year[year].items()))
+                typer.echo(f"  {year}: {kinds}")
+            shown = issues if all_issues else issues[:20]
+            for i in shown:
+                typer.echo(f"    {i.date}  {i.kind:<12} {i.detail}")
+            if len(issues) > len(shown):
+                typer.echo(f"    ... and {len(issues) - len(shown)} more (add --all to list them)")
 
 
 def _print_issue_totals(cfg: LabConfig, store) -> None:
