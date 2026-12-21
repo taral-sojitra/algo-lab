@@ -24,6 +24,7 @@ class KiteSource:
     def __init__(self, client):
         self.client = client
         self._tokens: dict[str, dict[str, int]] = {}
+        self.merged_days: list[tuple[str, date]] = []   # days Kite sent as more than one record
 
     def resolve_token(self, symbol: str) -> int:
         if ":" not in symbol:
@@ -51,7 +52,19 @@ class KiteSource:
         df["date"] = dates.dt.normalize()
         if "volume" not in df:
             df["volume"] = 0
-        return check_candles(df)
+        return check_candles(self._one_row_per_day(symbol, df))
+
+    def _one_row_per_day(self, symbol: str, df: pd.DataFrame) -> pd.DataFrame:
+        """Kite occasionally sends a day twice. Exact repeats are dropped; pieces of one day are
+        combined into a single daily candle (first open, highest high, lowest low, last close)."""
+        df = df.drop_duplicates(subset=["date", "open", "high", "low", "close", "volume"])
+        repeated = df["date"][df["date"].duplicated()].unique()
+        if len(repeated) == 0:
+            return df
+        self.merged_days += [(symbol, d.date()) for d in pd.to_datetime(repeated)]
+        return (df.groupby("date", sort=True, as_index=False)
+                  .agg(open=("open", "first"), high=("high", "max"), low=("low", "min"),
+                       close=("close", "last"), volume=("volume", "sum")))
 
     @staticmethod
     def _call(fn):

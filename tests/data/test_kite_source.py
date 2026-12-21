@@ -67,3 +67,16 @@ def test_other_kite_refusals_become_plain_errors():
 def test_rate_limit_and_server_errors_are_retried(exc):
     with pytest.raises(TransientSourceError):
         KiteSource(FakeClient(exc=exc)).fetch("NSE:NIFTY 50", date(2024, 1, 1), date(2024, 1, 5))
+
+
+def test_duplicate_records_for_a_day_are_merged_into_one_candle():
+    def row(h, m, o, hi, lo, c, v):
+        return {"date": datetime(2015, 6, 29, h, m, tzinfo=IST), "open": o, "high": hi, "low": lo, "close": c, "volume": v}
+    rows = [row(0, 0, 100, 105, 99, 104, 10), row(0, 0, 100, 105, 99, 104, 10),     # exact repeat: dropped
+            row(9, 15, 104, 108, 103, 107, 5),                                       # second piece of the day
+            {**ROW, "date": datetime(2015, 6, 30, 0, 0, tzinfo=IST)}]
+    src = KiteSource(FakeClient(rows))
+    df = src.fetch("NSE:NIFTY 50", date(2015, 6, 29), date(2015, 6, 30))
+    assert len(df) == 2
+    assert df.iloc[0][["open", "high", "low", "close", "volume"]].tolist() == [100, 108, 99, 107, 15]
+    assert src.merged_days == [("NSE:NIFTY 50", date(2015, 6, 29))]
