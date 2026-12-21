@@ -40,7 +40,7 @@ def save_session(path: Path, access_token: str, now: datetime) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as fh:
         json.dump({"access_token": access_token, "saved_at": now.isoformat()}, fh)
-    os.chmod(path, 0o600)
+    os.chmod(path, 0o600)   # owner-only on macOS/Linux; on Windows the user-profile folder's permissions apply
 
 
 def load_session(path: Path, now: datetime) -> str | None:

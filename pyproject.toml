@@ -16,6 +16,7 @@ dependencies = [
     "plotly>=5.20",
     "kiteconnect>=5.0",
     "requests>=2.31",
+    "tzdata>=2024.1",   # IST time-zone data; Windows has no system time-zone database
 ]
 
 [project.optional-dependencies]
