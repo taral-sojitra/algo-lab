@@ -19,6 +19,8 @@ app = typer.Typer(no_args_is_help=True, add_completion=False,
 data_app = typer.Typer(no_args_is_help=True, help="Download, generate and check price data.")
 app.add_typer(data_app, name="data")
 
+STRATEGY_HELP = ("Strategy name: trend_filter, breakout, sma_cross, tsmom, macd, rsi2, bollinger, ibs, down_days, "
+                 "new_low, turn_of_month, sell_in_may, engulfing, hammer, morning_star, three_soldiers, inside_bar")
 DateOpt = Annotated[Optional[datetime], typer.Option(formats=["%Y-%m-%d"], help="YYYY-MM-DD")]
 
 
@@ -158,7 +160,7 @@ def _parse_params(items: list[str]) -> dict[str, str]:
 
 @app.command()
 def backtest(
-    strategy: Annotated[str, typer.Argument(help="trend_filter or breakout")],
+    strategy: Annotated[str, typer.Argument(help=STRATEGY_HELP)],
     symbol: Annotated[str, typer.Option(help="Symbol from config/lab.toml")] = "NSE:NIFTY 50",
     param: Annotated[Optional[list[str]], typer.Option(help="Change a setting: name=value (creates a new variant)")] = None,
     start: DateOpt = None,
@@ -197,7 +199,7 @@ def backtest(
 
 @app.command()
 def check(
-    strategy: Annotated[str, typer.Argument(help="trend_filter or breakout")],
+    strategy: Annotated[str, typer.Argument(help=STRATEGY_HELP)],
     symbol: Annotated[str, typer.Option(help="Symbol from config/lab.toml")] = "NSE:NIFTY 50",
     param: Annotated[Optional[list[str]], typer.Option(help="Change a setting: name=value (creates a new variant)")] = None,
     start: DateOpt = None,

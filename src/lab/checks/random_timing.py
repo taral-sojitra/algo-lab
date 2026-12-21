@@ -21,8 +21,9 @@ def runs_needed(random_runs: int, required: float) -> int:
 
 
 def beats_required(wins: int, count: int, required: float) -> bool:
-    """Counts, not float shares, so a result exactly on the bar passes."""
-    return wins >= math.ceil(required * count - 1e-9)
+    """The strategy counts as one of count + 1 runs (the usual Monte Carlo convention), and counts are compared
+    rather than float shares, so a result exactly on the bar passes."""
+    return wins >= math.ceil(required * (count + 1) - 1e-9)
 
 
 def placements(n_bars: int, periods: list[int]) -> int:

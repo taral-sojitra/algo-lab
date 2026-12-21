@@ -33,3 +33,13 @@ def test_screen_keeps_going_after_an_error(tmp_path):
                   datetime(2026, 12, 21, 12))
     assert [r.strategy for r in rows] == ["tsmom", "turn_of_month"]
     assert all(r.error and "hold-out" in r.error and not r.survived for r in rows)
+
+
+def test_a_row_that_fails_after_recording_keeps_its_run_id(tmp_path, monkeypatch):
+    from lab.errors import LabError
+    paths, cfg = small_project(tmp_path)
+    def boom(*a, **k):
+        raise LabError("costs check failed")
+    monkeypatch.setattr("lab.checks.screen.check_costs_doubled", boom)
+    rows = screen(("tsmom",), "NSE:NIFTY 50", "synthetic", date(2017, 1, 2), None, cfg, paths, datetime(2026, 12, 21, 13))
+    assert rows[0].error == "costs check failed" and rows[0].run_id is not None

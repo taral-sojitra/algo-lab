@@ -8,7 +8,7 @@ from typing import Literal
 
 import pandas as pd
 
-from lab.config import CostConfig, InstrumentConfig, LabConfig
+from lab.config import InstrumentConfig, LabConfig
 from lab.data.validate import validate
 from lab.engine.backtest import EngineResult, EngineSettings, run_engine
 from lab.engine.costs import CostModel
@@ -55,10 +55,10 @@ def _dividend_method(yield_annual: float) -> str:
             "while invested (approximates a total-return index)")
 
 
-def engine_settings(cfg: LabConfig, inst: InstrumentConfig, costs: CostConfig | None = None) -> EngineSettings:
-    """The engine settings every run of this instrument uses; `costs` overrides cfg.costs."""
+def engine_settings(cfg: LabConfig, inst: InstrumentConfig) -> EngineSettings:
+    """The engine settings every run of this instrument uses."""
     return EngineSettings(cfg.run.capital_inr, cfg.run.cash_rate_annual, inst.expense_drag_annual,
-                          inst.dividend_yield_annual, CostModel(costs or cfg.costs), cfg.tax)
+                          inst.dividend_yield_annual, CostModel(cfg.costs), cfg.tax)
 
 
 def run_backtest(spec: RunSpec, cfg: LabConfig, store, holdout_start: date | None = None) -> RunOutcome:

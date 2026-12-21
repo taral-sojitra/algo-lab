@@ -44,6 +44,7 @@ class CheckReport:
     planned_fall_benchmark: float | None
     reshuffles: int
     variants_total: int = 0      # the variant count the random-timing bar used
+    settings: dict = dataclasses.field(default_factory=dict)    # everything needed to reproduce the scorecard
 
     @property
     def verdict(self) -> str:
@@ -58,7 +59,7 @@ class CheckReport:
                 "results": [dataclasses.asdict(c) for c in self.results],
                 "planned_fall_strategy": self.planned_fall_strategy,
                 "planned_fall_benchmark": self.planned_fall_benchmark, "reshuffles": self.reshuffles,
-                "variants_total": self.variants_total}
+                "variants_total": self.variants_total, "settings": self.settings}
 
 
 def edge(o: RunOutcome) -> float | None:
@@ -71,7 +72,14 @@ def _points(e: float | None) -> str:
 
 
 def _share(x: float) -> str:
-    return f"{x * 100:.1f}".rstrip("0").rstrip(".") + "%"
+    """Up to two decimals, rounded down, so a share or a bar is never shown higher than it is."""
+    shown = math.floor(x * 10_000 + 1e-9) / 100
+    return f"{shown:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+def majority(wins: int, usable: int) -> bool:
+    """More than half of the usable indexes; none usable never passes."""
+    return usable > 0 and wins > usable / 2
 
 
 def _ok(e: float | None) -> bool:
@@ -228,15 +236,23 @@ def check_other_indexes(main: RunOutcome, cfg: LabConfig, store, holdout_start: 
                       cfg, store, holdout_start)
         e = edge(o) if o else None
         wins += _ok(e)
-        items.append(f"{inst.symbol} {err}" if err else f"{inst.symbol} {_points(e)}")
+        shorter = f" (to {o.end})" if o and o.end < main.end else ""
+        items.append(f"{inst.symbol} {err}" if err else f"{inst.symbol} {_points(e)}{shorter}")
     if usable == 0:
         return _result(6, False, f"no other index has real daily highs and lows ({', '.join(items)})")
-    return _result(6, wins > usable / 2, f"edge on {wins} of {usable} ({', '.join(items)})")
+    return _result(6, majority(wins, usable), f"edge on {wins} of {usable} ({', '.join(items)})")
 
 
 def run_checks(main: RunOutcome, cfg: LabConfig, store, holdout_start: date, variants: int,
                progress: Callable[[str], None] = lambda _: None) -> CheckReport:
+    if main.spec.unlock_holdout:
+        raise LabError("lab check never opens the hold-out; run the checks on a run that kept it locked.")
     c = cfg.checks
+    required = required_share(c.base_share, variants)
+    settings = {"seed": c.seed, "base_share": c.base_share, "random_runs": c.random_runs,
+                "random_runs_used": runs_needed(c.random_runs, required), "required_share": required,
+                "neighbour_step": c.neighbour_step, "block_months": c.block_months, "reshuffles": c.reshuffles,
+                "variants_total": variants}
     results = (
         check_beats_buy_and_hold(main),
         check_random_timing(main, cfg, store, variants, np.random.default_rng(c.seed), progress),
@@ -247,7 +263,7 @@ def run_checks(main: RunOutcome, cfg: LabConfig, store, holdout_start: date, var
     )
     falls = [planned_worst_fall(r.equity.set_index("date")["equity"], c.block_months, c.reshuffles,
                                 np.random.default_rng(c.seed)) for r in (main.strategy, main.benchmark)]
-    return CheckReport(results, falls[0], falls[1], c.reshuffles, variants)
+    return CheckReport(results, falls[0], falls[1], c.reshuffles, variants, settings)
 
 
 def scorecard_lines(report: CheckReport) -> list[str]:

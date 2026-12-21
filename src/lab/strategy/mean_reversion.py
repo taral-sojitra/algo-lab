@@ -31,8 +31,13 @@ class Rsi2(ParamsMixin):
     name: ClassVar[str] = "rsi2"
 
     @property
+    def rsi_window(self) -> int:
+        """Closes read for RSI: long enough for Wilder smoothing to forget its seed."""
+        return max(_RSI_WINDOW, 10 * self.period)
+
+    @property
     def warmup_bars(self) -> int:
-        return max(self.trend, self.exit_sma, _RSI_WINDOW)
+        return max(self.trend, self.exit_sma, self.rsi_window)
 
     def decide(self, history: pd.DataFrame, portfolio: Portfolio) -> Decision:
         c = history["close"].to_numpy()
@@ -40,7 +45,7 @@ class Rsi2(ParamsMixin):
             return Decision(0.0)
         if portfolio.units > 0:
             return _keep_or(True, False, c[-1] > sma(c, self.exit_sma))
-        enter = rsi(c[-_RSI_WINDOW:], self.period) < self.entry and c[-1] > sma(c, self.trend)
+        enter = rsi(c[-self.rsi_window:], self.period) < self.entry and c[-1] > sma(c, self.trend)
         return _keep_or(False, enter, False)
 
 

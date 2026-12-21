@@ -33,3 +33,11 @@ def test_ibs_and_flat_bar_and_validation():
         Ibs(entry=0.8, exit=0.2)
     with pytest.raises(LabError):
         Ibs(entry=0.2, exit=1.2)
+
+
+def test_rsi_window_grows_with_the_period(monkeypatch):
+    seen = []
+    monkeypatch.setattr("lab.strategy.mean_reversion.rsi", lambda values, period: seen.append(len(values)) or 50.0)
+    assert Rsi2(period=100).warmup_bars == 1000 and Rsi2().warmup_bars == 200
+    Rsi2(period=100).decide(series(range(1, 1101)), FLAT)
+    assert seen == [1000]

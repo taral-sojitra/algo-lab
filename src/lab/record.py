@@ -53,6 +53,16 @@ def run_and_record(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, now: date
     return RecordedRun(outcome, run_id, run_dir, report_path, variants, runs, unlocks, variants_total)
 
 
+def refuse_holdout_dates(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, command: str) -> None:
+    """lab check and lab screen never open the hold-out: refuse hold-out dates before anything is recorded."""
+    pinned = TrialRegister(paths.trials_db).pin_holdout(cfg.run.holdout_start)
+    holdout = min(pinned, cfg.run.holdout_start)
+    for label, value in (("start", spec.start), ("end", spec.end)):
+        if value is not None and value >= holdout:
+            raise LabError(f"{command} never opens the hold-out, which starts {holdout}. "
+                           f"Pick a {label} date before it.")
+
+
 @dataclass(frozen=True)
 class RecordedCheck:
     recorded: RecordedRun
@@ -64,6 +74,7 @@ def check_and_record(spec: RunSpec, cfg: LabConfig, paths: ProjectPaths, now: da
     """`lab check`: the run is recorded as one try, then the robustness checks run on it. Never opens the hold-out."""
     if spec.unlock_holdout:
         raise LabError("lab check never opens the hold-out. Use `lab backtest --unlock-holdout` for that, once.")
+    refuse_holdout_dates(spec, cfg, paths, "lab check")
     rec = run_and_record(spec, cfg, paths, now)
     checks = run_checks(rec.outcome, cfg, Store(paths.candles_dir(spec.data_source)), rec.outcome.holdout_start,
                         rec.variants_total, progress)

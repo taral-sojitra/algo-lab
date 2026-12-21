@@ -51,10 +51,12 @@ def test_row_lookup_gives_the_same_trades_as_date_lookup():
     assert by_row.trades == by_date.trades and by_row.final_value == by_date.final_value
 
 
-def test_exact_bar_counts_as_beaten():
+def test_bar_counts_the_strategy_among_the_runs():
     from lab.checks.random_timing import beats_required
-    assert beats_required(1180, 1200, required_share(0.9, 6))        # exactly on the bar
-    assert not beats_required(1179, 1200, required_share(0.9, 6))
+    r = required_share(0.9, 6)                                         # 0.98333...
+    assert beats_required(1181, 1200, r)                               # (1200 + 1) x r = 1180.98 -> needs 1181
+    assert not beats_required(1180, 1200, r)
+    assert beats_required(380, 399, 0.95) and not beats_required(379, 399, 0.95)   # exactly on the bar passes
 
 
 def test_placements_counts_distinct_positions():
