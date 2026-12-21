@@ -45,6 +45,7 @@ lab data update                # download / update candles into data/kite, then 
 lab data validate              # list data problems (jumps, gaps, bad candles)
 lab backtest trend_filter      # run a strategy against buy-and-hold on NSE:NIFTY 50
 lab backtest breakout --symbol "NSE:NIFTY BANK"
+lab check trend_filter --start 2005-01-03   # the six robustness checks (a few minutes)
 lab trials                     # every run ever made, newest first
 lab report <run_id>            # rebuild a run's HTML report
 ```
@@ -68,6 +69,48 @@ Synthetic results carry a red banner. They prove the lab works; they say nothing
 - **Hold-out lock.** Data from 1 January 2023 on is held back. Use it only for a final check:
   `lab backtest trend_filter --unlock-holdout --reason "final check of the trend filter"`.
   Each unlock is recorded and shown on the report; a hold-out opened many times is no longer a hold-out.
+
+## Robustness checks (`lab check`)
+
+`lab check <strategy>` takes the same `--symbol`, `--param`, `--start` and `--end` as `lab backtest`,
+prints a scorecard and adds a "Robustness checks" section to the run's report. It never opens the
+hold-out, and it is recorded as one try. "Edge" means yearly growth after costs and tax minus buy-and-hold's
+over the same days. The verdict is PASS only if all six checks pass:
+
+1. **Beats buy-and-hold** — the plain backtest.
+2. **Beats random timing** — 1,000 fake strategies with the same number of trades and the same holding
+   periods, placed at random dates. Yours must beat 95% of them, and the bar rises with every variant of
+   the strategy you have tried (99% after 5), because trying many variants makes a lucky one likely.
+3. **Costs doubled** — every charge and the slippage doubled; it must still beat buy-and-hold.
+4. **Nearby settings** — each setting moved 20% down and up, one at a time; every one must still win.
+5. **Both halves** — the test years split in two; it must win in both.
+6. **Other indexes** — it must win on more than half of the other indexes that have a `test_from` date.
+
+It also shows a **worst fall to plan for**: the strategy's and buy-and-hold's monthly returns resampled
+2,000 times in 6-month blocks, and the fall that 95% of those histories stay above.
+
+Add the first clean day of each index to `config/lab.toml` (used by check 6):
+
+```toml
+[[instruments]]
+symbol = "NSE:NIFTY 50"
+test_from = 2005-01-03        # add this line under each index's symbol
+```
+
+Suggested dates from the data checks so far: NIFTY 50 2005-01-03, NIFTY BANK 2011-01-03,
+NIFTY NEXT 50 1998-01-01, NIFTY200MOMENTM30 2006-02-01. ETFs are never used by check 6.
+
+Optional settings, shown with their defaults (add only the ones you change):
+
+```toml
+[checks]
+random_runs = 1000      # raised automatically when more variants need a higher bar
+neighbour_step = 0.2
+reshuffles = 2000
+block_months = 6
+seed = 7                # same inputs, same scorecard
+base_share = 0.95
+```
 
 ## When the data checks complain
 

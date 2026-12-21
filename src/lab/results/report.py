@@ -116,6 +116,22 @@ def _charts(equity: pd.DataFrame) -> str:
             + dd.to_html(full_html=False, include_plotlyjs=False))
 
 
+def _checks_section(checks: dict) -> str:
+    esc = html.escape
+    rows = "".join(f"<tr><td>{c['number']}</td><td>{esc(c['name'])}</td>"
+                   f"<td>{'PASS' if c['passed'] else 'FAIL'}</td><td style='text-align:left'>{esc(c['detail'])}</td></tr>"
+                   for c in checks["results"])
+    fs, fb = checks.get("planned_fall_strategy"), checks.get("planned_fall_benchmark")
+    fall = ("Not enough months to estimate the worst fall to plan for." if fs is None or fb is None else
+            f"Worst fall to plan for (95% of {checks['reshuffles']:,} resampled histories stay above it): "
+            f"strategy {pct(fs)}, buy and hold {pct(fb)}.")
+    verdict = checks["verdict"]
+    return (f"<h2>Robustness checks: {esc(verdict)}</h2>"
+            "<p>PASS needs every check to pass. The random-timing bar rises with every variant tried.</p>"
+            f"<table><tr><th>#</th><th>Check</th><th>Result</th><th>Detail</th></tr>{rows}</table>"
+            f"<p>{esc(fall)}</p>")
+
+
 def build_report(stored: StoredRun) -> str:
     m = stored.meta
     sm, bm = m["strategy_metrics"], m["benchmark_metrics"]
@@ -155,6 +171,9 @@ def build_report(stored: StoredRun) -> str:
 
     parts.append(f"<p><b>{esc(variants_line(m['strategy'], m['variants_tried'], m['runs_total'], m['unlocks']))}</b>. "
                  "The more variants you try, the more likely it is that the best one simply got lucky.</p>")
+
+    if stored.checks:
+        parts.append(_checks_section(stored.checks))
 
     parts.append("<h2>Charts</h2>" + _charts(stored.equity))
 
