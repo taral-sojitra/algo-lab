@@ -49,7 +49,7 @@ def test_breakout_exit_on_new_20_day_low_while_holding():
 def test_registry_casts_and_rejects():
     assert get_strategy("trend_filter", {"sma_days": "150"}) == TrendFilter(sma_days=150)
     assert get_strategy("breakout", {"atr_mult": "2.5"}).atr_mult == 2.5
-    with pytest.raises(LabError, match="breakout, trend_filter"):
-        get_strategy("macd", {})
+    with pytest.raises(LabError, match="Available: .*breakout.*trend_filter"):
+        get_strategy("ichimoku", {})
     with pytest.raises(LabError, match="sma_days"):
         get_strategy("trend_filter", {"window": "10"})

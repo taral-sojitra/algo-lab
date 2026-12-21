@@ -5,9 +5,11 @@ from collections.abc import Mapping
 
 from lab.errors import LabError
 from lab.strategy.breakout import Breakout
+from lab.strategy.trend import Macd, SmaCross, Tsmom
 from lab.strategy.trend_filter import TrendFilter
 
-STRATEGIES = {"breakout": Breakout, "trend_filter": TrendFilter}
+STRATEGIES = {"breakout": Breakout, "trend_filter": TrendFilter,
+              "sma_cross": SmaCross, "tsmom": Tsmom, "macd": Macd}
 
 
 def get_strategy(name: str, params: Mapping[str, str | int | float]):
