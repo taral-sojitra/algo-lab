@@ -5,6 +5,7 @@ import json
 import os
 from datetime import datetime, time, timedelta
 from pathlib import Path
+import re
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
@@ -12,17 +13,19 @@ from lab.errors import LabError
 
 IST = ZoneInfo("Asia/Kolkata")
 _EXPIRY = time(6, 0)
+_TOKEN = re.compile(r"[A-Za-z0-9]{1,64}")   # Kite request tokens are letters and digits
 
 
 def parse_request_token(redirect_url: str) -> str:
+    """Accept the full address Kite redirected to, or the bare request token from it."""
     text = redirect_url.strip()
-    if "?" not in text and "=" not in text and "/" not in text:
-        if text:
-            return text
-    query = parse_qs(urlparse(text).query)
-    token = (query.get("request_token") or [""])[0]
-    if not token:
-        raise LabError("No request_token found in that address. Paste the full address Kite sent you to after logging in.")
+    if _TOKEN.fullmatch(text):
+        return text
+    token = (parse_qs(urlparse(text).query).get("request_token") or [""])[0]
+    if not _TOKEN.fullmatch(token):
+        raise LabError("That is not the address Kite sent you to. Open the login link in your browser, log in, "
+                       "then copy the whole address from the browser's address bar (it contains request_token=) "
+                       "and paste it here.")
     return token
 
 

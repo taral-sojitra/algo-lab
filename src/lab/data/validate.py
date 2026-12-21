@@ -14,6 +14,7 @@ from lab.config import LabConfig
 IssueKind = Literal["bad_ohlc", "jump", "zero_volume", "missing_day", "long_gap", "stale_opens", "flat_bars"]
 _KIND_ORDER = {k: i for i, k in enumerate(["bad_ohlc", "jump", "zero_volume", "missing_day", "long_gap",
                                             "stale_opens", "flat_bars"])}
+_SERIES_KINDS = {"stale_opens", "flat_bars"}   # whole-series warnings, dated at their first occurrence
 
 
 @dataclass(frozen=True)
@@ -25,8 +26,9 @@ class Issue:
 
 def validate(df: pd.DataFrame, *, has_volume: bool, jump_threshold: float,
              reference: pd.DataFrame | None, max_gap_weekdays: int,
-             accepted_jumps: Collection[date] = (), stale_open_share: float | None = None) -> list[Issue]:
-    """accepted_jumps: dates of real market gaps the user has checked; they are not reported.
+             accepted_dates: Collection[date] = (), stale_open_share: float | None = None) -> list[Issue]:
+    """accepted_dates: dates the user has checked (a real market gap, a known closure); no
+    per-day problem on those dates is reported. Whole-series warnings are never hidden.
     stale_open_share: above this share of bars opening exactly at the previous close (or flat
     open=high=low=close bars), the opens are probably not real, so next-open fills are not trustworthy.
     None turns the check off (the lab always passes the config value)."""
@@ -42,7 +44,7 @@ def validate(df: pd.DataFrame, *, has_volume: bool, jump_threshold: float,
 
     for i in range(1, len(df)):
         move = o[i] / c[i - 1] - 1 if c[i - 1] else float("inf")
-        if abs(move) > jump_threshold and days[i] not in accepted_jumps:
+        if abs(move) > jump_threshold:
             issues.append(Issue("jump", days[i], f"opened {move:+.1%} from the previous close"))
 
     if has_volume:
@@ -73,6 +75,7 @@ def validate(df: pd.DataFrame, *, has_volume: bool, jump_threshold: float,
                                 f"{len(flat)} of {len(df)} bars have open = high = low = close "
                                 f"({len(flat) / len(df):.0%}); the prices may be filled in, not traded"))
 
+    issues = [i for i in issues if i.kind in _SERIES_KINDS or i.date not in accepted_dates]
     return sorted(issues, key=lambda x: (x.date, _KIND_ORDER[x.kind]))
 
 
@@ -87,6 +90,6 @@ def validate_store(cfg: LabConfig, store) -> dict[str, list[Issue]]:
         out[inst.symbol] = validate(
             df, has_volume=inst.kind == "etf", jump_threshold=cfg.data.jump_threshold,
             reference=None if inst.symbol == ref_symbol or reference.empty else reference,
-            max_gap_weekdays=cfg.data.max_gap_weekdays, accepted_jumps=inst.accepted_jumps,
+            max_gap_weekdays=cfg.data.max_gap_weekdays, accepted_dates=inst.accepted_dates,
             stale_open_share=cfg.data.stale_open_share)
     return out

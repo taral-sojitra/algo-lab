@@ -75,12 +75,15 @@ Synthetic results carry a red banner. They prove the lab works; they say nothing
 
 - **jump** — the price opened more than 8% away from the previous close. That is either a real event
   (an election result, a crash) or a corporate action Kite has not adjusted. Check the date in the news.
-  If it was real, add the date to that instrument in `config/lab.toml` as `accepted_jumps = [YYYY-MM-DD]`,
-  and it stops being reported. The config file's fingerprint is recorded with every run, so this is visible.
+- **long_gap / missing_day** — days with no candle. Either the market was shut (check the NSE holiday
+  list) or the data has a hole.
+- If you have checked a date and the data is right, add it to that instrument in `config/lab.toml` as
+  `accepted_dates = [YYYY-MM-DD, ...]` and it stops being reported. The config file's fingerprint is
+  recorded with every run, so this stays visible.
 - **stale_opens / flat_bars** — many bars open exactly at the previous close, or have open = high = low = close.
   The opening prices are probably filled in rather than traded, so "fill at the next open" is not
   realistic there. Start the test later (`--start`) instead.
-- **missing_day / long_gap / bad_ohlc / zero_volume** — holes or broken candles; re-run `lab data update`.
+- **bad_ohlc / zero_volume** — broken candles; re-run `lab data update`, and avoid those years if they stay.
 
 ## Before trusting a real run
 

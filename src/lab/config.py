@@ -64,7 +64,7 @@ class InstrumentConfig:
     kind: Literal["index", "etf"]
     expense_drag_annual: float
     dividend_yield_annual: float
-    accepted_jumps: tuple[date, ...] = ()   # real market gaps you have checked; not reported as data problems
+    accepted_dates: tuple[date, ...] = ()   # dates you have checked (real gaps, closures); not reported again
 
 
 @dataclass(frozen=True)
@@ -100,11 +100,11 @@ def _section(raw: dict[str, Any], name: str, cls: type, path: Path, prefix: str 
                 continue
             raise LabError(f"config: missing {label}.{field.name} in {path}")
         values[field.name] = table[field.name]
-    if "accepted_jumps" in values:
-        jumps = values["accepted_jumps"]
+    if "accepted_dates" in values:
+        jumps = values["accepted_dates"]
         if not isinstance(jumps, list) or not all(type(d) is date for d in jumps):
-            raise LabError(f"config: {label}.accepted_jumps must be a list of dates like [2009-05-18] in {path}")
-        values["accepted_jumps"] = tuple(jumps)
+            raise LabError(f"config: {label}.accepted_dates must be a list of dates like [2009-05-18] in {path}")
+        values["accepted_dates"] = tuple(jumps)
     return cls(**values)
 
 
