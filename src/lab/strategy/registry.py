@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping
+from datetime import date
 
 from lab.errors import LabError
 from lab.strategy.breakout import Breakout
@@ -22,6 +23,7 @@ STRATEGIES = {"breakout": Breakout, "trend_filter": TrendFilter,
 # Strategy batch 1, pre-registered 21 Dec 2026 (docs/superpowers/specs/2026-12-21-strategy-batch-1-design.md).
 BATCH_1 = ("sma_cross", "tsmom", "macd", "rsi2", "bollinger", "ibs", "down_days", "new_low",
            "turn_of_month", "sell_in_may", "engulfing", "hammer", "morning_star", "three_soldiers", "inside_bar")
+BATCH_1_START = date(2005, 1, 3)     # the registered test window starts here (NIFTY 50); it ends before the hold-out
 
 
 def get_strategy(name: str, params: Mapping[str, str | int | float]):

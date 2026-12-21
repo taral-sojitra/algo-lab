@@ -113,3 +113,20 @@ def test_screen_command(project_with_checks):
     r = R.invoke(app, ["screen", "--synthetic", "--start", "2017-01-02"])
     assert r.exit_code == 0, r.output
     assert "Survivors:" in r.output and sum(name in r.output for name in BATCH_1) == 15
+
+
+def test_screen_defaults_to_the_registered_window(project_with_checks, monkeypatch):
+    from datetime import date
+    from lab.checks.run_checks import CheckResult
+    from lab.checks.screen import ScreenRow
+    seen = {}
+
+    def fake(names, symbol, source, start, end, cfg, paths, now, progress=None):
+        seen["start"] = start
+        ok = tuple(CheckResult(n, "x", True, "d") for n in (1, 3, 4, 5, 6))
+        return [ScreenRow("tsmom", "run-1", ok, None, date(2005, 1, 3), date(2022, 12, 30))]
+    monkeypatch.setattr("lab.checks.screen.screen", fake)
+    r = R.invoke(app, ["screen", "--synthetic"])
+    assert r.exit_code == 0, r.output
+    assert seen["start"] == date(2005, 1, 3) and "Window: 2005-01-03 to 2022-12-30" in r.output
+    assert "lab check tsmom --start 2005-01-03" in r.output

@@ -24,6 +24,8 @@ class ScreenRow:
     run_id: str | None
     results: tuple[CheckResult, ...]
     error: str | None
+    start: date | None = None          # the window the strategy was screened on
+    end: date | None = None
 
     @property
     def survived(self) -> bool:
@@ -45,7 +47,7 @@ def screen(names: tuple[str, ...], symbol: str, data_source: str, start: date | 
                        check_nearby_settings(main, cfg, store, holdout),
                        check_both_halves(main, cfg, store, holdout),
                        check_other_indexes(main, cfg, store, holdout))
-            row = ScreenRow(name, rec.run_id, results, None)
+            row = ScreenRow(name, rec.run_id, results, None, main.start, main.end)
             (rec.run_dir / "screen.json").write_text(json.dumps(
                 {"survived": row.survived, "results": [dataclasses.asdict(c) for c in results]}, indent=2))
         except LabError as exc:

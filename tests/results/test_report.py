@@ -56,3 +56,27 @@ def test_data_problems_get_a_banner(stored):
     (stored / "result.json").write_text(json.dumps(meta))
     html = build_report(load_run(stored))
     assert "Data checks found 2 problems" in html and "2019-06-03" in html
+
+
+def test_report_shows_lab_wide_count_and_screen_details(tmp_path):
+    import dataclasses, json
+    from lab.results.artifacts import load_run
+    from lab.results.report import build_report
+    from tests.test_record import small_project
+    from lab.record import run_and_record
+    from lab.run import RunSpec
+    from datetime import date, datetime
+    paths, cfg = small_project(tmp_path)
+    rec = run_and_record(RunSpec("tsmom", {}, "NSE:NIFTY 50", "synthetic", start=date(2017, 1, 2)), cfg, paths,
+                         datetime(2026, 12, 21, 9))
+    result = {"number": 2, "name": "Beats random timing", "passed": False, "detail": "better than 50% of 400 random runs"}
+    (rec.run_dir / "checks.json").write_text(json.dumps({"verdict": "FAIL", "failed": 1, "results": [result],
+                                                         "planned_fall_strategy": None, "planned_fall_benchmark": None,
+                                                         "reshuffles": 200, "variants_total": 15}))
+    assert "15 variants of all strategies" in build_report(load_run(rec.run_dir))
+    (rec.run_dir / "checks.json").unlink()
+    detail = "fast 40: -0.1, fast 60: -1.1 points"
+    (rec.run_dir / "screen.json").write_text(json.dumps({"survived": False, "results": [
+        {"number": 4, "name": "Nearby settings", "passed": False, "detail": detail}]}))
+    page = build_report(load_run(rec.run_dir))
+    assert "Screen" in page and detail in page

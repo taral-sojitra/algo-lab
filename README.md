@@ -130,7 +130,7 @@ settings: a changed setting is a new try, and every try raises the bar for all s
 | Candlesticks (hold 10 days) | `engulfing`, `hammer`, `morning_star`, `three_soldiers`, `inside_bar` |
 
 ```bash
-lab screen --start 2005-01-03        # all 15 through checks 1, 3, 4, 5 and 6 (several minutes)
+lab screen                           # all 15 through checks 1, 3, 4, 5 and 6, from 2005-01-03 (several minutes)
 lab check <survivor> --start 2005-01-03
 ```
 

@@ -27,3 +27,11 @@ def test_sell_in_may_window_and_validation():
         SellInMay(in_from_month=13)
     with pytest.raises(LabError):
         SellInMay(out_from_month=5, in_from_month=5)
+
+
+def test_weekend_sessions_still_look_at_the_next_monday():
+    from lab.strategy.calendar import _next_weekday
+    import numpy as np
+    for d in ("2020-01-31", "2020-02-01", "2020-02-02"):          # Fri, Sat (Budget day session), Sun
+        assert _next_weekday(last(d)) == np.datetime64("2020-02-03")
+    assert _next_weekday(last("2020-02-03")) == np.datetime64("2020-02-04")

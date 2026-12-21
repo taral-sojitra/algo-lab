@@ -14,7 +14,7 @@ from lab.strategy.base import Decision, ParamsMixin, Portfolio
 
 def _next_weekday(history: pd.DataFrame) -> np.datetime64:
     today = np.datetime64(history["date"].iloc[-1].date(), "D")
-    return np.busday_offset(today, 1, roll="forward")
+    return np.busday_offset(today + np.timedelta64(1, "D"), 0, roll="forward")   # Sat/Sun bars -> Monday
 
 
 @dataclass(frozen=True)

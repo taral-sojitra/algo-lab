@@ -242,16 +242,20 @@ def screen(
     """Screen strategy batch 1 at its registered settings with every check except random timing."""
     with _user_errors():
         from lab.checks.screen import screen as run_screen
-        from lab.strategy.registry import BATCH_1
+        from lab.strategy.registry import BATCH_1, BATCH_1_START
         paths, cfg = _setup()
+        first_day = start.date() if start else BATCH_1_START
         source = "synthetic" if synthetic else "kite"
         if synthetic:
             typer.echo("SYNTHETIC DATA - not market prices")
         typer.echo(f"Screening {len(BATCH_1)} strategies on {symbol}; each counts as one try. "
                    "This takes several minutes.")
-        rows = run_screen(BATCH_1, symbol, source, start.date() if start else None, end.date() if end else None,
+        rows = run_screen(BATCH_1, symbol, source, first_day, end.date() if end else None,
                           cfg, paths, datetime.now(), progress=typer.echo)
         typer.echo("")
+        done = next((r for r in rows if r.start), None)
+        if done:
+            typer.echo(f"Window: {done.start} to {done.end} on {symbol}")
         typer.echo(f"{'Strategy':16}{'1':>6}{'3':>6}{'4':>6}{'5':>6}{'6':>6}  Result")
         for row in rows:
             if row.error:
@@ -263,9 +267,11 @@ def screen(
         survivors = [r.strategy for r in rows if r.survived]
         typer.echo(f"Survivors: {', '.join(survivors) if survivors else 'none'}")
         if survivors:
-            when = f" --start {start.date()}" if start else ""
-            typer.echo(f"Next, run the full check on each survivor: lab check <name>{when}")
-        typer.echo("Each run's report page shows the details: see `lab trials`.")
+            typer.echo("Next, run the full check on each survivor:")
+            for name in survivors:
+                sym = "" if symbol == "NSE:NIFTY 50" else f' --symbol "{symbol}"'
+                typer.echo(f"  lab check {name}{sym} --start {first_day}")
+        typer.echo("Each run's report page shows the details of its checks: see `lab trials` for run ids.")
 
 
 @app.command()
